@@ -1,0 +1,192 @@
+package com.smartbus.server.identity.application;
+
+import com.smartbus.common.domain.Role;
+import com.smartbus.common.error.BusinessException;
+import com.smartbus.common.error.ErrorCode;
+import com.smartbus.server.identity.api.dto.AuthResponse;
+import com.smartbus.server.identity.api.dto.LoginRequest;
+import com.smartbus.server.identity.api.dto.RefreshRequest;
+import com.smartbus.server.identity.api.dto.RegisterRequest;
+import com.smartbus.server.identity.api.dto.UserResponse;
+import com.smartbus.server.identity.application.TokenService.TokenPair;
+import com.smartbus.server.identity.domain.AppUser;
+import com.smartbus.server.identity.domain.BusOperator;
+import com.smartbus.server.identity.infrastructure.AppUserRepository;
+import com.smartbus.server.identity.infrastructure.BusOperatorRepository;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AuthService {
+
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final Duration LOCK_DURATION = Duration.ofMinutes(15);
+
+    private final AppUserRepository appUserRepository;
+    private final BusOperatorRepository busOperatorRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final TokenService tokenService;
+    private final AuditService auditService;
+
+    public AuthService(
+            AppUserRepository appUserRepository,
+            BusOperatorRepository busOperatorRepository,
+            PasswordEncoder passwordEncoder,
+            TokenService tokenService,
+            AuditService auditService) {
+        this.appUserRepository = appUserRepository;
+        this.busOperatorRepository = busOperatorRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.tokenService = tokenService;
+        this.auditService = auditService;
+    }
+
+    @Transactional
+    public UserResponse register(RegisterRequest request, String ipAddress) {
+        Role role = request.role() == null ? Role.PASSENGER : request.role();
+        if (role == Role.ADMIN) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Admin accounts cannot self-register");
+        }
+
+        if (role == Role.OPERATOR
+                && (request.companyName() == null || request.companyName().isBlank()
+                || request.registrationNumber() == null || request.registrationNumber().isBlank())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+                    "Operator registration requires companyName and registrationNumber");
+        }
+
+        String email = normalize(request.email());
+        if (appUserRepository.existsByEmailIgnoreCase(email)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Email is already registered");
+        }
+
+        Instant now = Instant.now();
+        AppUser user = new AppUser();
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setFullName(request.fullName().trim());
+        user.setPhone(request.phone());
+        user.setRole(role);
+        user.setStatus(role == Role.OPERATOR ? "INACTIVE" : "ACTIVE");
+        user.setEmailVerified(false);
+        user.setFailedLoginAttempts(0);
+        user.setCreatedAt(now);
+        user.setUpdatedAt(now);
+        AppUser savedUser = appUserRepository.saveAndFlush(user);
+
+        if (role == Role.OPERATOR) {
+            BusOperator operator = new BusOperator();
+            operator.setUserId(savedUser.getId());
+            operator.setCompanyName(request.companyName().trim());
+            operator.setRegistrationNumber(request.registrationNumber().trim());
+            operator.setStatus("PENDING");
+            operator.setCreatedAt(now);
+            operator.setUpdatedAt(now);
+            busOperatorRepository.saveAndFlush(operator);
+        }
+
+        auditService.record(
+                savedUser.getId(),
+                "USER_REGISTERED",
+                "APP_USER",
+                savedUser.getId(),
+                Map.of("role", role.name()),
+                ipAddress);
+
+        return toUserResponse(savedUser);
+    }
+
+    @Transactional
+    public AuthResponse login(LoginRequest request, String ipAddress) {
+        String email = normalize(request.email());
+        AppUser user = appUserRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> invalidCredentials());
+
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now())) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED, "Account is temporarily locked");
+        }
+
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            int attempts = user.getFailedLoginAttempts() + 1;
+            user.setFailedLoginAttempts(attempts);
+            if (attempts >= MAX_FAILED_ATTEMPTS) {
+                user.setLockedUntil(Instant.now().plus(LOCK_DURATION));
+            }
+            user.setUpdatedAt(Instant.now());
+            appUserRepository.save(user);
+            auditService.record(user.getId(), "LOGIN_FAILED", "APP_USER", user.getId(), Map.of(), ipAddress);
+            throw invalidCredentials();
+        }
+
+        if (!"ACTIVE".equals(user.getStatus())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Account is pending approval or inactive");
+        }
+
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        user.setLastLoginAt(Instant.now());
+        user.setUpdatedAt(Instant.now());
+        appUserRepository.save(user);
+
+        TokenPair pair = tokenService.issue(user);
+        auditService.record(user.getId(), "LOGIN_SUCCESS", "APP_USER", user.getId(), Map.of(), ipAddress);
+
+        return toAuthResponse(user, pair);
+    }
+
+    @Transactional
+    public AuthResponse refresh(RefreshRequest request) {
+        TokenPair pair = tokenService.rotate(request.refreshToken());
+        AppUser user = appUserRepository.findById(pair.userId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED, "Invalid refresh token"));
+        return toAuthResponse(user, pair);
+    }
+
+    @Transactional
+    public void logout(RefreshRequest request) {
+        tokenService.revokeFamily(request.refreshToken());
+    }
+
+    public UserResponse me(UUID userId) {
+        AppUser user = appUserRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED, "User not found"));
+        return toUserResponse(user);
+    }
+
+    private BusinessException invalidCredentials() {
+        return new BusinessException(ErrorCode.UNAUTHENTICATED, "Invalid email or password");
+    }
+
+    private String normalize(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private UserResponse toUserResponse(AppUser user) {
+        return new UserResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getRole(),
+                user.getStatus(),
+                user.isEmailVerified());
+    }
+
+    private AuthResponse toAuthResponse(AppUser user, TokenPair pair) {
+        return new AuthResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getRole(),
+                user.getStatus(),
+                pair.accessToken(),
+                pair.refreshToken(),
+                "Bearer",
+                pair.expiresIn(),
+                pair.refreshExpiresIn());
+    }
+}

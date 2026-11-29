@@ -1,0 +1,17 @@
+package com.smartbus.common.error;
+
+public enum ErrorCode {
+    VALIDATION_FAILED,
+    UNAUTHENTICATED,
+    FORBIDDEN,
+    NOT_FOUND,
+    CONFLICT,
+    OPERATOR_MISMATCH,
+    TRIP_NOT_ACTIVE,
+    SEAT_UNAVAILABLE,
+    TICKET_INVALID,
+    GPS_STALE,
+    PAYMENT_FAILED,
+    RATE_LIMITED,
+    INTERNAL_ERROR
+}

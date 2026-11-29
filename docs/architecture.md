@@ -1,0 +1,52 @@
+# Architecture
+
+## System shape
+
+The backend is one Spring Boot deployable with clearly separated business modules. A React SPA consumes the same REST API and native WebSocket endpoint.
+
+```
+React SPA ──HTTPS──> Spring Boot modular monolith ──> PostgreSQL + PostGIS
+          └─WSS────> /ws/tracking?token=...         └─> Redis (cache, locks)
+```
+
+## Maven and package structure
+
+- `common` — dependency-free shared kernel: `Role`, `GeoPoint`, `ApiResponse`, `PagedResponse`, `BusinessException`, `ErrorCode`.
+- `server` — the deployable. Each business module owns `api`, `application`, `domain` and `infrastructure` packages: `identity`, `fleet`, `trips`, `tracking`, `eta`, `passenger`, `planner`, `booking`, `payments`, `notifications`, `feedback`, `analytics`, `audit`, plus `platform` and `shared`.
+
+Dependencies point inward: `api` → `application` → `domain`, while `infrastructure` implements repository ports. Cross-module flow uses application services for synchronous calls and `outbox_event` rows for reliable asynchronous side effects such as notifications.
+
+## Request pipeline
+
+1. REST controller validates DTOs with Bean Validation.
+2. Spring Security authenticates and authorizes (JWT and RBAC are added in Phase 2).
+3. Application service runs a transaction, enforces ownership (`operator_id` from the principal, never from request parameters) and business rules.
+4. JPA repositories read/write PostgreSQL; spatial queries use native SQL against PostGIS geography columns.
+5. `ApiExceptionHandler` maps domain errors to consistent HTTP status and JSON envelopes.
+
+## Real-time and background work
+
+Phase 4 adds a native WebSocket endpoint at `/ws/tracking?token=<accessToken>`. `JwtHandshakeInterceptor` validates the query token before the upgrade completes, so the security chain can permit the path while still rejecting anonymous sockets. GPS updates are validated server-side, inserted into `gps_location`, copied to the trip's latest position, then broadcast to connected clients. The handler filters every message by role: operators receive only their own operator's trips, drivers only their own trips, and admins or passengers receive all live trips.
+
+`@Scheduled` workers run stale detection (default 30-second threshold, 10-second sweep) and the opt-in demo simulator. Stale trips keep their last known position but are flagged `STALE`; a fresh fix restores `LIVE`. Demo simulation is explicit, admin-triggered and labelled in data (`source = 'DEMO'`). The frontend reconnects with backoff and also polls `/api/v1/tracking/live` as a fallback.
+
+Phase 5 adds a read-only passenger discovery path. Stop search and ordered stop-pair search run against the existing fleet and trip tables, while route detail combines the ordered `route_stop` sequence, active schedules and live vehicles. ETA is computed by the `eta` module: `RouteGeometry` projects the latest GPS fix onto the route polyline to derive travelled distance, and `DistanceSpeedEtaStrategy` converts the remaining distance to a stop into an arrival time using observed speed or the schedule's average speed. Scheduled stop times are interpolated separately from planned departure/arrival, so the API always exposes both the timetable and the live estimate with a confidence level.
+
+Phase 6 adds transactional booking. `BookingService` locks selected seat rows in sorted order with `PESSIMISTIC_WRITE`, creates a `PENDING_PAYMENT` booking with an expiry, and relies on the `(trip_id, seat_number)` unique constraints as the final double-booking guard. Confirmation flips the seats to `BOOKED` and issues fare-only tickets; a scheduled sweeper expires stale bookings and releases orphaned locks. `TicketSigningService` signs a canonical payload with Ed25519 and `TicketQrCodec` wraps it as `base64url(payload).signature`. Driver verification decodes the QR, verifies the signature, locks the ticket by nonce, checks trip ownership, status and expiry, records a `ticket_validation` row and marks the ticket `USED`. Offline sync replays queued scans with the device timestamp, so a later replay is rejected as already used.
+
+## Consistency decisions
+
+- Booking writes run in one transaction with pessimistic locks on seat rows and a database unique constraint `uq_booking_seat_trip_seat` as the final double-booking guard.
+- Money is `NUMERIC(10,2)` in the database and `BigDecimal` in Java; floating point is never used for fares.
+- Timestamps are `TIMESTAMPTZ` and mapped to `Instant`; the JVM and database both use UTC.
+- Soft deletion is used for operational entities that appear in historical trips and tickets.
+- Flyway owns the schema; Hibernate validation (`ddl-auto: validate`) fails startup on drift.
+
+## Testing strategy
+
+- Unit tests: `mvn test` (no external services).
+- Integration tests: `mvn -Pintegration verify`, Testcontainers with `postgis/postgis:16-3.4`.
+- `DatabaseSchemaIT`, `AuthFlowIT`, `FleetFlowIT`, `TrackingFlowIT`, `PassengerFlowIT` and `BookingConcurrencyIT` cover schema, auth/RBAC, fleet isolation, driver/GPS flows, passenger search/ETA and seat booking concurrency.
+- `DistanceSpeedEtaStrategyTest` and `TicketSigningServiceTest` cover the ETA strategy and Ed25519 ticket signing without external services.
+- Frontend checks: `npm run lint`, `npm run typecheck` and `npm run build`.
+- Later phases add React Testing Library tests.

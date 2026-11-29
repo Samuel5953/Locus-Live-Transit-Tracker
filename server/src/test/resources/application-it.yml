@@ -1,0 +1,9 @@
+tracking:
+  stale-check-ms: 3600000
+  demo-interval-ms: 3600000
+
+booking:
+  seat-lock-seconds: 300
+  lock-sweep-ms: 3600000
+  ticket:
+    validity-hours: 6

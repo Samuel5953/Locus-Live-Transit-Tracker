@@ -1,0 +1,605 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import RouteMap, { type MapStop, type MapVehicle } from './RouteMap';
+import TicketQr from './TicketQr';
+import {
+  cancelBooking,
+  confirmBooking,
+  createBooking,
+  fetchPassengerTripSeats,
+  fetchRouteDetail,
+  fetchTripEta,
+  searchStops,
+  searchTrips,
+  type Booking,
+  type RouteDetail,
+  type Seat,
+  type StopSummary,
+  type TripEta,
+  type TripSearchResult,
+} from './api';
+
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function localDateInput(): string {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function formatDateTime(value: string | null): string {
+  if (!value) {
+    return '—';
+  }
+  return new Date(value).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatTime(value: string | null): string {
+  if (!value) {
+    return '—';
+  }
+  return new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatDelay(seconds: number | null): string {
+  if (seconds === null) {
+    return 'ETA unavailable';
+  }
+  const minutes = Math.max(1, Math.round(Math.abs(seconds) / 60));
+  return seconds <= 0 ? `${minutes} min early` : `${minutes} min late`;
+}
+
+function formatDays(days: number[]): string {
+  if (days.length === 7) {
+    return 'Daily';
+  }
+  return days.map((day) => DAY_LABELS[day] ?? day).join(' ');
+}
+
+function formatMoney(amount: number | null, currency: string | null): string {
+  if (amount === null) {
+    return 'Fare TBA';
+  }
+  return `${amount.toFixed(2)} ${currency ?? ''}`.trim();
+}
+
+export default function PassengerPanel() {
+  const [stops, setStops] = useState<StopSummary[]>([]);
+  const [originId, setOriginId] = useState('');
+  const [destinationId, setDestinationId] = useState('');
+  const [date, setDate] = useState(localDateInput());
+  const [results, setResults] = useState<TripSearchResult[]>([]);
+  const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<RouteDetail | null>(null);
+  const [eta, setEta] = useState<TripEta | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [activeResult, setActiveResult] = useState<TripSearchResult | null>(null);
+  const [seats, setSeats] = useState<Seat[]>([]);
+  const [seatsLoading, setSeatsLoading] = useState(false);
+  const [passengerCount, setPassengerCount] = useState(1);
+  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [bookingBusy, setBookingBusy] = useState(false);
+
+  const loadStops = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await searchStops('');
+      setStops(data);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not load stops');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStops();
+  }, [loadStops]);
+
+  async function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!originId || !destinationId) {
+      setError('Choose an origin and a destination stop');
+      return;
+    }
+    if (originId === destinationId) {
+      setError('Origin and destination must differ');
+      return;
+    }
+
+    setSearching(true);
+    setError(null);
+    setNotice(null);
+    setDetail(null);
+    setEta(null);
+    setSelectedTripId(null);
+    setActiveResult(null);
+    setSeats([]);
+    setSelectedSeats([]);
+    setPassengerCount(1);
+    setBooking(null);
+    try {
+      const data = await searchTrips(originId, destinationId, date);
+      setResults(data);
+      if (data.length === 0) {
+        setNotice('No scheduled trips found for these stops and date.');
+      }
+    } catch (caught) {
+      setResults([]);
+      setError(caught instanceof Error ? caught.message : 'Search failed');
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function openRoute(result: TripSearchResult) {
+    setSelectedTripId(result.tripId);
+    setActiveResult(result);
+    setBooking(null);
+    setSelectedSeats([]);
+    setPassengerCount(1);
+    setError(null);
+    setNotice(null);
+    try {
+      const [routeDetail, tripEta, tripSeats] = await Promise.all([
+        fetchRouteDetail(result.routeId),
+        result.etaAvailable
+          ? fetchTripEta(result.tripId, result.destination.stopId)
+          : Promise.resolve(null),
+        result.hasReservedSeats
+          ? fetchPassengerTripSeats(result.tripId)
+          : Promise.resolve([] as Seat[]),
+      ]);
+      setDetail(routeDetail);
+      setEta(tripEta);
+      setSeats(tripSeats);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not load route detail');
+    }
+  }
+
+  async function refreshSeats(tripId: string) {
+    setSeatsLoading(true);
+    try {
+      setSeats(await fetchPassengerTripSeats(tripId));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not load seats');
+    } finally {
+      setSeatsLoading(false);
+    }
+  }
+
+  function changePassengerCount(value: number) {
+    setPassengerCount(value);
+    setSelectedSeats((current) => current.slice(0, value));
+  }
+
+  function toggleSeat(seatNumber: string) {
+    setSelectedSeats((current) => {
+      if (current.includes(seatNumber)) {
+        return current.filter((seat) => seat !== seatNumber);
+      }
+      if (current.length >= passengerCount) {
+        return current;
+      }
+      return [...current, seatNumber];
+    });
+  }
+
+  async function handleBook() {
+    if (!activeResult) {
+      return;
+    }
+    if (activeResult.hasReservedSeats && selectedSeats.length !== passengerCount) {
+      setError(`Select ${passengerCount} seat${passengerCount === 1 ? '' : 's'} before booking`);
+      return;
+    }
+
+    setBookingBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const created = await createBooking({
+        tripId: activeResult.tripId,
+        boardingStopId: activeResult.origin.stopId,
+        alightingStopId: activeResult.destination.stopId,
+        passengerCount,
+        seatNumbers: activeResult.hasReservedSeats ? selectedSeats : [],
+      });
+      setBooking(created);
+      setNotice(`Booking ${created.reference} created. Confirm before the seat lock expires.`);
+      if (activeResult.hasReservedSeats) {
+        await refreshSeats(activeResult.tripId);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not create booking');
+    } finally {
+      setBookingBusy(false);
+    }
+  }
+
+  async function handleConfirmBooking() {
+    if (!booking || !activeResult) {
+      return;
+    }
+    setBookingBusy(true);
+    setError(null);
+    try {
+      const confirmed = await confirmBooking(booking.bookingId);
+      setBooking(confirmed);
+      setNotice(`Booking ${confirmed.reference} confirmed. Your QR tickets are ready.`);
+      if (activeResult.hasReservedSeats) {
+        await refreshSeats(activeResult.tripId);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not confirm booking');
+    } finally {
+      setBookingBusy(false);
+    }
+  }
+
+  async function handleCancelBooking() {
+    if (!booking || !activeResult) {
+      return;
+    }
+    setBookingBusy(true);
+    setError(null);
+    try {
+      const cancelled = await cancelBooking(booking.bookingId);
+      setBooking(cancelled);
+      setNotice(`Booking ${cancelled.reference} cancelled. Seats were released.`);
+      if (activeResult.hasReservedSeats) {
+        await refreshSeats(activeResult.tripId);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not cancel booking');
+    } finally {
+      setBookingBusy(false);
+    }
+  }
+
+  const mapStops: MapStop[] = detail
+    ? detail.stops.map((stop) => ({
+        id: stop.stopId,
+        code: stop.code,
+        name: stop.name,
+        latitude: stop.latitude,
+        longitude: stop.longitude,
+      }))
+    : [];
+  const mapVehicles: MapVehicle[] = detail
+    ? detail.liveVehicles.map((vehicle) => ({
+        id: vehicle.tripId,
+        label: vehicle.busRegistration ?? 'Bus',
+        latitude: vehicle.latitude,
+        longitude: vehicle.longitude,
+        stale: vehicle.gpsStatus !== 'LIVE',
+      }))
+    : [];
+  const totalFare = activeResult && activeResult.fareAmount !== null
+    ? activeResult.fareAmount * passengerCount
+    : null;
+  const bookingOpen = !booking
+    || booking.status === 'CANCELLED'
+    || booking.status === 'EXPIRED';
+
+  return (
+    <section className="panel passenger-panel">
+      <div className="panel-title">
+        <div>
+          <p className="eyebrow">Phase 5 · passenger search</p>
+          <h2>Find a bus</h2>
+          <p className="panel-subtitle">
+            Search scheduled trips by stop, compare scheduled times with live distance and speed
+            estimates, and inspect the route on the map.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="secondary-button small"
+          onClick={() => void loadStops()}
+          disabled={loading}
+        >
+          {loading ? 'Loading stops' : 'Reload stops'}
+        </button>
+      </div>
+
+      <form className="search-form" onSubmit={(event) => void handleSearch(event)}>
+        <label>
+          From
+          <select value={originId} onChange={(event) => setOriginId(event.target.value)} required>
+            <option value="" disabled>Select origin</option>
+            {stops.map((stop) => (
+              <option key={stop.id} value={stop.id}>{stop.code} · {stop.name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          To
+          <select value={destinationId} onChange={(event) => setDestinationId(event.target.value)} required>
+            <option value="" disabled>Select destination</option>
+            {stops.map((stop) => (
+              <option key={stop.id} value={stop.id}>{stop.code} · {stop.name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Travel date
+          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+        </label>
+        <button type="submit" className="primary-button" disabled={searching || loading}>
+          {searching ? 'Searching' : 'Search trips'}
+        </button>
+      </form>
+
+      {error && <div className="notice notice-error inline">{error}</div>}
+      {notice && <div className="notice notice-success inline">{notice}</div>}
+
+      {results.length > 0 && (
+        <div className="search-results">
+          {results.map((result) => (
+            <article
+              key={result.tripId}
+              className={`search-result ${selectedTripId === result.tripId ? 'active' : ''}`}
+            >
+              <div className="search-result-main">
+                <strong>{result.routeCode} · {result.routeName}</strong>
+                <span>{result.operatorName ?? 'Operator'} · {result.busRegistration ?? 'Unassigned bus'}</span>
+                <span>
+                  {result.origin.code} → {result.destination.code} · {result.distanceKm} km ·{' '}
+                  {result.availableSeats} seats available
+                </span>
+              </div>
+              <div className="search-result-times">
+                <div>
+                  <small>Scheduled</small>
+                  <span>{formatTime(result.scheduledDepartureAtOrigin)} → {formatTime(result.scheduledArrivalAtDestination)}</span>
+                </div>
+                <div>
+                  <small>Estimated</small>
+                  <span>
+                    {result.etaAvailable
+                      ? `${formatTime(result.estimatedDepartureAtOrigin)} → ${formatTime(result.estimatedArrivalAtDestination)}`
+                      : 'Waiting for GPS'}
+                  </span>
+                </div>
+                <div className="search-result-meta">
+                  <span className={`chip ${result.etaAvailable ? 'chip-on' : ''}`}>
+                    {result.etaAvailable ? `ETA ${result.etaConfidence}` : 'NO ETA'}
+                  </span>
+                  {result.etaAvailable && <span>{formatDelay(result.delaySeconds)}</span>}
+                  <span>{result.fareAmount === null ? 'Fare TBA' : `${result.fareAmount} ${result.currency ?? ''}`}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="secondary-button small"
+                onClick={() => void openRoute(result)}
+              >
+                View route
+              </button>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {detail && (
+        <div className="route-detail">
+          <div className="route-detail-head">
+            <div>
+              <h3>{detail.code} · {detail.name}</h3>
+              <span>{detail.operatorName ?? 'Operator'} · {detail.distanceKm} km · {detail.stops.length} stops</span>
+            </div>
+            {eta && (
+              <div className="eta-card">
+                <strong>{formatTime(eta.estimatedArrival)}</strong>
+                <span>Estimated arrival at {eta.destinationStopName ?? 'destination'}</span>
+                <span>Scheduled {formatDateTime(eta.scheduledArrival)} · {formatDelay(eta.delaySeconds)}</span>
+                <span>
+                  {eta.distanceRemainingKm ?? '—'} km left · {eta.effectiveSpeedKmh ?? '—'} km/h ·{' '}
+                  {eta.confidence ?? '—'} confidence
+                </span>
+              </div>
+            )}
+          </div>
+
+          <RouteMap stops={mapStops} vehicles={mapVehicles} />
+
+          {activeResult && (
+            <div className="booking-card">
+              <div className="booking-card-head">
+                <div>
+                  <h4>Book this trip</h4>
+                  <span>
+                    {activeResult.origin.code} → {activeResult.destination.code} ·{' '}
+                    {formatMoney(activeResult.fareAmount, activeResult.currency)} per passenger
+                  </span>
+                </div>
+                <span className={`chip ${activeResult.hasReservedSeats ? 'chip-on' : ''}`}>
+                  {activeResult.hasReservedSeats ? 'Reserved seats' : 'General seating'}
+                </span>
+              </div>
+
+              {bookingOpen || !booking ? (
+                <>
+                  <div className="booking-controls">
+                    <label>
+                      Passengers
+                      <select
+                        value={passengerCount}
+                        onChange={(event) => changePassengerCount(Number(event.target.value))}
+                      >
+                        {[1, 2, 3, 4, 5, 6].map((count) => (
+                          <option key={count} value={count}>{count}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="booking-fare">
+                      <small>Total fare</small>
+                      <strong>{formatMoney(totalFare, activeResult.currency)}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={bookingBusy}
+                      onClick={() => void handleBook()}
+                    >
+                      {bookingBusy ? 'Booking' : 'Create booking'}
+                    </button>
+                  </div>
+
+                  {activeResult.hasReservedSeats && (
+                    <div className="seat-picker">
+                      <div className="seat-picker-head">
+                        <span>
+                          Select {passengerCount} seat{passengerCount === 1 ? '' : 's'} ·{' '}
+                          {selectedSeats.length} selected
+                        </span>
+                        <span className="seat-legend">
+                          <i className="seat-legend-dot available" /> Available
+                          <i className="seat-legend-dot selected" /> Selected
+                          <i className="seat-legend-dot unavailable" /> Taken
+                        </span>
+                      </div>
+                      {seatsLoading && <span className="empty-state">Loading seats…</span>}
+                      <div className="seat-grid">
+                        {seats.map((seat) => {
+                          const unavailable = seat.status !== 'AVAILABLE';
+                          const selected = selectedSeats.includes(seat.seatNumber);
+                          return (
+                            <button
+                              key={seat.seatNumber}
+                              type="button"
+                              className={`seat ${selected ? 'selected' : ''} ${unavailable ? 'unavailable' : ''}`}
+                              disabled={unavailable}
+                              onClick={() => toggleSeat(seat.seatNumber)}
+                            >
+                              {seat.seatNumber}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="booking-summary">
+                  <div className="booking-summary-head">
+                    <div>
+                      <strong>{booking.reference}</strong>
+                      <span>
+                        {booking.routeCode ?? 'Route'} · {booking.passengerCount} passenger
+                        {booking.passengerCount === 1 ? '' : 's'} ·{' '}
+                        {booking.seats.length > 0
+                          ? `Seats ${booking.seats.map((seat) => seat.seatNumber).join(', ')}`
+                          : 'General seating'}
+                      </span>
+                    </div>
+                    <span className={`chip ${booking.status === 'CONFIRMED' ? 'chip-on' : ''}`}>
+                      {booking.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <div className="booking-summary-meta">
+                    <span>Total {formatMoney(booking.fareAmount, booking.currency)}</span>
+                    {booking.status === 'PENDING_PAYMENT' && booking.expiresAt && (
+                      <span>Seat lock expires {formatDateTime(booking.expiresAt)}</span>
+                    )}
+                  </div>
+
+                  {booking.status === 'CONFIRMED' && booking.tickets.length > 0 && (
+                    <div className="ticket-list">
+                      {booking.tickets.map((ticket) => (
+                        <div className="ticket-card" key={ticket.ticketId}>
+                          {ticket.qrCode
+                            ? <TicketQr value={ticket.qrCode} />
+                            : <span className="qr-fallback">QR unavailable</span>}
+                          <div className="ticket-meta">
+                            <strong>{ticket.passengerName}</strong>
+                            <span>{ticket.seatNumber ? `Seat ${ticket.seatNumber}` : 'General seating'}</span>
+                            <span>{ticket.status} · expires {formatDateTime(ticket.expiresAt)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="booking-actions">
+                    {booking.status === 'PENDING_PAYMENT' && (
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={bookingBusy}
+                        onClick={() => void handleConfirmBooking()}
+                      >
+                        {bookingBusy ? 'Confirming' : 'Confirm booking'}
+                      </button>
+                    )}
+                    {(booking.status === 'PENDING_PAYMENT' || booking.status === 'CONFIRMED') && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={bookingBusy}
+                        onClick={() => void handleCancelBooking()}
+                      >
+                        Cancel booking
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="route-detail-grid">
+            <div>
+              <h4>Stops</h4>
+              <ol className="route-stop-list">
+                {detail.stops.map((stop) => (
+                  <li key={stop.stopId}>
+                    <strong>{stop.stopSequence}. {stop.name ?? 'Stop'}</strong>
+                    <span>{stop.code} · {stop.distanceFromOriginKm} km from origin · {stop.dwellSeconds}s dwell</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div>
+              <h4>Schedules</h4>
+              <ul className="route-schedule-list">
+                {detail.schedules.length === 0 && <li className="empty-state">No schedules.</li>}
+                {detail.schedules.map((schedule) => (
+                  <li key={schedule.scheduleId}>
+                    <strong>{schedule.departureTime.slice(0, 5)} · {schedule.durationMinutes} min</strong>
+                    <span>{formatDays(schedule.daysOfWeek)} · {schedule.fareAmount} {schedule.currency}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <h4>Live vehicles</h4>
+              <ul className="route-schedule-list">
+                {detail.liveVehicles.length === 0 && <li className="empty-state">No live vehicles right now.</li>}
+                {detail.liveVehicles.map((vehicle) => (
+                  <li key={vehicle.tripId}>
+                    <strong>{vehicle.busRegistration ?? 'Bus'}</strong>
+                    <span>
+                      {vehicle.gpsStatus} · {vehicle.speedKmh === null ? '—' : `${Number(vehicle.speedKmh).toFixed(0)} km/h`} ·{' '}
+                      {formatTime(vehicle.recordedAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
