@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   createBus,
+  createDisruption,
   createDriver,
   createRoute,
   createSchedule,
@@ -8,14 +9,19 @@ import {
   createTrip,
   fetchBuses,
   fetchDrivers,
+  fetchOperatorDisruptions,
   fetchRoutes,
   fetchSchedules,
   fetchStops,
   fetchTripSeats,
   fetchTrips,
+  resolveDisruption,
   type Bus,
   type BusStop,
   type BusType,
+  type Disruption,
+  type DisruptionSeverity,
+  type DisruptionType,
   type Driver,
   type Route,
   type Schedule,
@@ -23,7 +29,7 @@ import {
   type Trip,
 } from './api';
 
-type FleetTab = 'buses' | 'stops' | 'routes' | 'drivers' | 'schedules' | 'trips';
+type FleetTab = 'buses' | 'stops' | 'routes' | 'drivers' | 'schedules' | 'trips' | 'disruptions';
 
 const tabs: Array<{ id: FleetTab; label: string }> = [
   { id: 'buses', label: 'Buses' },
@@ -32,7 +38,17 @@ const tabs: Array<{ id: FleetTab; label: string }> = [
   { id: 'drivers', label: 'Drivers' },
   { id: 'schedules', label: 'Schedules' },
   { id: 'trips', label: 'Trips' },
+  { id: 'disruptions', label: 'Disruptions' },
 ];
+
+const disruptionTypes: DisruptionType[] = [
+  'DELAY',
+  'BREAKDOWN',
+  'ROUTE_CHANGE',
+  'SKIPPED_STOP',
+  'CANCELLATION',
+];
+const disruptionSeverities: DisruptionSeverity[] = ['LOW', 'MEDIUM', 'HIGH'];
 
 const busTypes: BusType[] = ['AC_SEATER', 'NON_AC_SEATER', 'AC_SLEEPER', 'NON_AC_SLEEPER'];
 
@@ -57,6 +73,8 @@ export default function FleetPanel() {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [disruptions, setDisruptions] = useState<Disruption[]>([]);
+  const [disruptionScope, setDisruptionScope] = useState<'trip' | 'route'>('trip');
   const [seats, setSeats] = useState<Seat[] | null>(null);
   const [seatTripId, setSeatTripId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,13 +86,14 @@ export default function FleetPanel() {
     setLoading(true);
     setError(null);
     try {
-      const [busData, stopData, routeData, driverData, scheduleData, tripData] = await Promise.all([
+      const [busData, stopData, routeData, driverData, scheduleData, tripData, disruptionData] = await Promise.all([
         fetchBuses(),
         fetchStops(),
         fetchRoutes(),
         fetchDrivers(),
         fetchSchedules(),
         fetchTrips(),
+        fetchOperatorDisruptions(),
       ]);
       setBuses(busData);
       setStops(stopData);
@@ -82,6 +101,7 @@ export default function FleetPanel() {
       setDrivers(driverData);
       setSchedules(scheduleData);
       setTrips(tripData);
+      setDisruptions(disruptionData);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load fleet data');
     } finally {
@@ -124,6 +144,21 @@ export default function FleetPanel() {
     }
   }
 
+  async function resolveActiveDisruption(disruptionId: string) {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await resolveDisruption(disruptionId);
+      setNotice('Disruption resolved');
+      await loadAll();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not resolve disruption');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <section className="panel fleet-panel">
       <div className="panel-title">
@@ -158,6 +193,7 @@ export default function FleetPanel() {
               {item.id === 'drivers' && drivers.length}
               {item.id === 'schedules' && schedules.length}
               {item.id === 'trips' && trips.length}
+              {item.id === 'disruptions' && disruptions.filter((disruption) => disruption.active).length}
             </span>
           </button>
         ))}
@@ -507,6 +543,124 @@ export default function FleetPanel() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'disruptions' && (
+        <div className="fleet-layout">
+          <form
+            className="fleet-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const data = new FormData(form);
+              const tripId = disruptionScope === 'trip' ? field(data, 'tripId') : null;
+              const routeId = disruptionScope === 'route' ? field(data, 'routeId') : null;
+              void submit(form, () => createDisruption({
+                tripId,
+                routeId,
+                type: field(data, 'type') as DisruptionType,
+                severity: field(data, 'severity') as DisruptionSeverity,
+                description: field(data, 'description') || undefined,
+              }), 'Disruption reported and notifications sent');
+            }}
+          >
+            <h3>Report a disruption</h3>
+            <label>
+              Scope
+              <select
+                value={disruptionScope}
+                onChange={(event) => setDisruptionScope(event.target.value as 'trip' | 'route')}
+              >
+                <option value="trip">Trip</option>
+                <option value="route">Route</option>
+              </select>
+            </label>
+            {disruptionScope === 'trip' ? (
+              <label>
+                Trip
+                <select name="tripId" required defaultValue="">
+                  <option value="" disabled>Select trip</option>
+                  {trips.map((trip) => (
+                    <option key={trip.id} value={trip.id}>
+                      {trip.serviceDate} · {trip.status} · {trip.id.slice(0, 8)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label>
+                Route
+                <select name="routeId" required defaultValue="">
+                  <option value="" disabled>Select route</option>
+                  {routes.map((route) => (
+                    <option key={route.id} value={route.id}>{routeLabel(route)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              Type
+              <select name="type" defaultValue="DELAY">
+                {disruptionTypes.map((type) => (
+                  <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Severity
+              <select name="severity" defaultValue="MEDIUM">
+                {disruptionSeverities.map((severity) => (
+                  <option key={severity} value={severity}>{severity}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Description
+              <textarea name="description" rows={3} maxLength={2000} placeholder="What should passengers know?" />
+            </label>
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={saving || (disruptionScope === 'trip' ? trips.length === 0 : routes.length === 0)}
+            >
+              Report disruption
+            </button>
+          </form>
+
+          <div className="fleet-list">
+            {disruptions.length === 0 && <p className="empty-state">No disruptions reported.</p>}
+            {disruptions.map((disruption) => (
+              <article className="fleet-item" key={disruption.id}>
+                <div>
+                  <strong>
+                    {disruption.type.replaceAll('_', ' ')} · {disruption.severity}
+                  </strong>
+                  <span>{disruption.description ?? 'No description'}</span>
+                  <span>
+                    {disruption.tripId
+                      ? `Trip ${disruption.tripId.slice(0, 8)}`
+                      : `Route ${disruption.routeId?.slice(0, 8) ?? '—'}`}
+                  </span>
+                </div>
+                <div className="fleet-meta">
+                  <span className={disruption.active ? 'chip chip-on' : 'chip'}>
+                    {disruption.active ? 'Active' : 'Resolved'}
+                  </span>
+                  {disruption.active && (
+                    <button
+                      type="button"
+                      className="secondary-button small"
+                      disabled={saving}
+                      onClick={() => void resolveActiveDisruption(disruption.id)}
+                    >
+                      Resolve
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
           </div>
         </div>
       )}

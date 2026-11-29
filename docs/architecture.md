@@ -34,6 +34,8 @@ Phase 5 adds a read-only passenger discovery path. Stop search and ordered stop-
 
 Phase 6 adds transactional booking. `BookingService` locks selected seat rows in sorted order with `PESSIMISTIC_WRITE`, creates a `PENDING_PAYMENT` booking with an expiry, and relies on the `(trip_id, seat_number)` unique constraints as the final double-booking guard. Confirmation flips the seats to `BOOKED` and issues fare-only tickets; a scheduled sweeper expires stale bookings and releases orphaned locks. `TicketSigningService` signs a canonical payload with Ed25519 and `TicketQrCodec` wraps it as `base64url(payload).signature`. Driver verification decodes the QR, verifies the signature, locks the ticket by nonce, checks trip ownership, status and expiry, records a `ticket_validation` row and marks the ticket `USED`. Offline sync replays queued scans with the device timestamp, so a later replay is rejected as already used.
 
+Phase 7 adds payments and notifications. The `payments` module exposes a `PaymentProvider` interface with a default `SandboxPaymentProvider` and an optional `StripePaymentProvider`; the active bean is selected by `PAYMENT_PROVIDER`. Checkout creates or reuses a pending intent for a `PENDING_PAYMENT` booking. `PaymentService` settles success by calling `BookingService.confirm`, records a `refund` when a lock expired before settlement, and treats repeated webhooks as idempotent. The public webhook path is permitted in `SecurityConfig` but still requires a valid HMAC-SHA256 signature over `<timestamp>.<payload>` within a tolerance window; signatures are compared in constant time. The `notifications` module owns the in-app inbox, the scheduled reminder poll that reuses the passenger ETA strategy, and disruption fan-out. `DisruptionService` resolves the operator from the authenticated user, validates trip or route ownership, persists the disruption and notifies confirmed passengers and the assigned driver.
+
 ## Consistency decisions
 
 - Booking writes run in one transaction with pessimistic locks on seat rows and a database unique constraint `uq_booking_seat_trip_seat` as the final double-booking guard.
@@ -46,7 +48,8 @@ Phase 6 adds transactional booking. `BookingService` locks selected seat rows in
 
 - Unit tests: `mvn test` (no external services).
 - Integration tests: `mvn -Pintegration verify`, Testcontainers with `postgis/postgis:16-3.4`.
-- `DatabaseSchemaIT`, `AuthFlowIT`, `FleetFlowIT`, `TrackingFlowIT`, `PassengerFlowIT` and `BookingConcurrencyIT` cover schema, auth/RBAC, fleet isolation, driver/GPS flows, passenger search/ETA and seat booking concurrency.
+- `DatabaseSchemaIT`, `AuthFlowIT`, `FleetFlowIT`, `TrackingFlowIT`, `PassengerFlowIT`, `BookingConcurrencyIT` and `PaymentFlowIT` cover schema, auth/RBAC, fleet isolation, driver/GPS flows, passenger search/ETA, seat booking concurrency and payment/webhook flows.
 - `DistanceSpeedEtaStrategyTest` and `TicketSigningServiceTest` cover the ETA strategy and Ed25519 ticket signing without external services.
+- `WebhookSignatureTest` covers HMAC signature verification, tampering and timestamp tolerance; `DisruptionServiceTest` covers notification fan-out with mocked repositories.
 - Frontend checks: `npm run lint`, `npm run typecheck` and `npm run build`.
 - Later phases add React Testing Library tests.

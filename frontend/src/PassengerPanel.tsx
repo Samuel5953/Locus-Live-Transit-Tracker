@@ -3,14 +3,23 @@ import RouteMap, { type MapStop, type MapVehicle } from './RouteMap';
 import TicketQr from './TicketQr';
 import {
   cancelBooking,
-  confirmBooking,
+  cancelReminder,
   createBooking,
+  createReminder,
+  fetchActiveDisruptions,
+  fetchBooking,
   fetchPassengerTripSeats,
+  fetchReminders,
   fetchRouteDetail,
   fetchTripEta,
+  refundBooking,
+  sandboxConfirm,
   searchStops,
   searchTrips,
+  startCheckout,
   type Booking,
+  type Disruption,
+  type Reminder,
   type RouteDetail,
   type Seat,
   type StopSummary,
@@ -87,6 +96,10 @@ export default function PassengerPanel() {
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [bookingBusy, setBookingBusy] = useState(false);
+  const [disruptions, setDisruptions] = useState<Disruption[]>([]);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [reminderMinutes, setReminderMinutes] = useState(10);
+  const [reminderBusy, setReminderBusy] = useState(false);
 
   const loadStops = useCallback(async () => {
     setLoading(true);
@@ -101,9 +114,23 @@ export default function PassengerPanel() {
     }
   }, []);
 
+  const loadExtras = useCallback(async () => {
+    try {
+      const [activeDisruptions, activeReminders] = await Promise.all([
+        fetchActiveDisruptions(),
+        fetchReminders(),
+      ]);
+      setDisruptions(activeDisruptions);
+      setReminders(activeReminders);
+    } catch {
+      // Notifications are optional; keep the search experience usable.
+    }
+  }, []);
+
   useEffect(() => {
     void loadStops();
-  }, [loadStops]);
+    void loadExtras();
+  }, [loadStops, loadExtras]);
 
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -227,23 +254,60 @@ export default function PassengerPanel() {
     }
   }
 
-  async function handleConfirmBooking() {
+  async function handlePay() {
     if (!booking || !activeResult) {
       return;
     }
     setBookingBusy(true);
     setError(null);
     try {
-      const confirmed = await confirmBooking(booking.bookingId);
+      const checkout = await startCheckout(booking.bookingId);
+      await sandboxConfirm(checkout.paymentId, 'SUCCEEDED');
+      const confirmed = await fetchBooking(booking.bookingId);
       setBooking(confirmed);
-      setNotice(`Booking ${confirmed.reference} confirmed. Your QR tickets are ready.`);
+      setNotice(`Payment received. Booking ${confirmed.reference} confirmed with QR tickets.`);
       if (activeResult.hasReservedSeats) {
         await refreshSeats(activeResult.tripId);
       }
+      await loadExtras();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not confirm booking');
+      setError(caught instanceof Error ? caught.message : 'Could not complete payment');
     } finally {
       setBookingBusy(false);
+    }
+  }
+
+  async function handleCreateReminder() {
+    if (!activeResult) {
+      return;
+    }
+    setReminderBusy(true);
+    setError(null);
+    try {
+      const created = await createReminder({
+        tripId: activeResult.tripId,
+        stopId: activeResult.destination.stopId,
+        minutesBefore: reminderMinutes,
+      });
+      setReminders((current) => [created, ...current]);
+      setNotice(`Reminder set for ${reminderMinutes} minutes before arrival.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not create reminder');
+    } finally {
+      setReminderBusy(false);
+    }
+  }
+
+  async function handleCancelReminder(reminderId: string) {
+    setReminderBusy(true);
+    setError(null);
+    try {
+      const cancelled = await cancelReminder(reminderId);
+      setReminders((current) => current.map((item) => (item.id === cancelled.id ? cancelled : item)));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not cancel reminder');
+    } finally {
+      setReminderBusy(false);
     }
   }
 
@@ -254,9 +318,16 @@ export default function PassengerPanel() {
     setBookingBusy(true);
     setError(null);
     try {
-      const cancelled = await cancelBooking(booking.bookingId);
-      setBooking(cancelled);
-      setNotice(`Booking ${cancelled.reference} cancelled. Seats were released.`);
+      if (booking.status === 'CONFIRMED') {
+        await refundBooking(booking.bookingId, 'Passenger cancelled');
+        const updated = await fetchBooking(booking.bookingId);
+        setBooking(updated);
+        setNotice(`Booking ${updated.reference} cancelled and payment refunded.`);
+      } else {
+        const cancelled = await cancelBooking(booking.bookingId);
+        setBooking(cancelled);
+        setNotice(`Booking ${cancelled.reference} cancelled. Seats were released.`);
+      }
       if (activeResult.hasReservedSeats) {
         await refreshSeats(activeResult.tripId);
       }
@@ -343,6 +414,58 @@ export default function PassengerPanel() {
 
       {error && <div className="notice notice-error inline">{error}</div>}
       {notice && <div className="notice notice-success inline">{notice}</div>}
+
+      {disruptions.length > 0 && (
+        <div className="notice notice-error inline">
+          <div>
+            <strong>Active service disruptions</strong>
+            <ul>
+              {disruptions.map((disruption) => (
+                <li key={disruption.id}>
+                  {disruption.severity} {disruption.type.replaceAll('_', ' ')} —{' '}
+                  {disruption.description ?? 'Check with the operator for details.'}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {reminders.length > 0 && (
+        <div className="booking-card">
+          <div className="booking-card-head">
+            <div>
+              <h4>Your arrival reminders</h4>
+              <span>In-app alerts before your bus reaches the stop.</span>
+            </div>
+          </div>
+          <ul className="route-schedule-list">
+            {reminders.map((reminder) => (
+              <li key={reminder.id}>
+                <strong>
+                  {reminder.stopName ?? 'Stop'} · {reminder.minutesBefore} min before
+                </strong>
+                <span>
+                  {reminder.status} ·{' '}
+                  {reminder.estimatedArrival
+                    ? `ETA ${formatDateTime(reminder.estimatedArrival)}`
+                    : 'ETA unavailable'}
+                </span>
+                {reminder.status === 'ACTIVE' && (
+                  <button
+                    type="button"
+                    className="secondary-button small"
+                    disabled={reminderBusy}
+                    onClick={() => void handleCancelReminder(reminder.id)}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {results.length > 0 && (
         <div className="search-results">
@@ -538,9 +661,9 @@ export default function PassengerPanel() {
                         type="button"
                         className="primary-button"
                         disabled={bookingBusy}
-                        onClick={() => void handleConfirmBooking()}
+                        onClick={() => void handlePay()}
                       >
-                        {bookingBusy ? 'Confirming' : 'Confirm booking'}
+                        {bookingBusy ? 'Processing payment' : 'Pay with sandbox'}
                       </button>
                     )}
                     {(booking.status === 'PENDING_PAYMENT' || booking.status === 'CONFIRMED') && (
@@ -556,6 +679,40 @@ export default function PassengerPanel() {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {activeResult && (
+            <div className="booking-card">
+              <div className="booking-card-head">
+                <div>
+                  <h4>Arrival reminder</h4>
+                  <span>
+                    Get an in-app alert before your bus reaches {activeResult.destination.code}.
+                  </span>
+                </div>
+              </div>
+              <div className="booking-controls">
+                <label>
+                  Minutes before
+                  <select
+                    value={reminderMinutes}
+                    onChange={(event) => setReminderMinutes(Number(event.target.value))}
+                  >
+                    {[5, 10, 15, 20, 30, 45, 60].map((minutes) => (
+                      <option key={minutes} value={minutes}>{minutes}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={reminderBusy}
+                  onClick={() => void handleCreateReminder()}
+                >
+                  {reminderBusy ? 'Saving' : 'Set reminder'}
+                </button>
+              </div>
             </div>
           )}
 

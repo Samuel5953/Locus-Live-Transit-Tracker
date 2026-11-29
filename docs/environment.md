@@ -27,6 +27,9 @@ Copy `.env.example` to `.env` for Docker Compose. The Spring Boot application re
 | `STRIPE_API_KEY` | empty | app (Phase 7) | Stripe test-mode secret key |
 | `STRIPE_WEBHOOK_SECRET` | empty | app (Phase 7) | Stripe webhook signature secret |
 | `PAYMENT_PROVIDER` | `SANDBOX` | app (Phase 7) | `SANDBOX` or `STRIPE` |
+| `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | `local-sandbox-webhook-secret` | app (Phase 7) | Shared secret for sandbox HMAC webhook signatures |
+| `PAYMENTS_WEBHOOK_TOLERANCE_SECONDS` | `300` | app (Phase 7) | Maximum accepted age of a signed webhook |
+| `NOTIFICATIONS_REMINDER_POLL_MS` | `30000` | app (Phase 7) | Reminder ETA poll interval in milliseconds |
 
 Security rules:
 

@@ -67,6 +67,13 @@ The service listens on `http://localhost:8080`:
 - Booking lifecycle: `POST /api/v1/passenger/bookings/{id}/confirm`, `POST /api/v1/passenger/bookings/{id}/cancel?reason=`
 - Driver ticket verification: `POST /api/v1/driver/tickets/verify`, `POST /api/v1/driver/tickets/verify/offline-sync`
 - Ticket public key: `GET /api/v1/driver/tickets/public-key`
+- Passenger checkout: `POST /api/v1/passenger/bookings/{id}/checkout`, `GET /api/v1/passenger/bookings/{id}/payment`
+- Sandbox settlement: `POST /api/v1/passenger/payments/{id}/sandbox-confirm?outcome=SUCCEEDED`
+- Passenger refund: `POST /api/v1/passenger/bookings/{id}/refund?reason=`
+- Payment webhook: `POST /api/v1/payments/webhook/{provider}` with `X-Payment-Signature`
+- Notifications: `GET /api/v1/notifications`, `GET /unread-count`, `PATCH /{id}/read`, `PATCH /read-all`
+- Reminders: `GET/POST /api/v1/passenger/reminders`, `POST /api/v1/passenger/reminders/{id}/cancel`
+- Disruptions: `GET /api/v1/passenger/disruptions`; operator `GET/POST /api/v1/operator/disruptions`, `POST /{id}/resolve`
 
 Stop infrastructure with `docker compose down` (add `-v` to delete volumes).
 
@@ -74,9 +81,13 @@ Stop infrastructure with `docker compose down` (add `-v` to delete volumes).
 
 Set `BOOKING_TICKET_PRIVATE_KEY` (base64 PKCS#8) and `BOOKING_TICKET_PUBLIC_KEY` (base64 X.509) in production. When both are absent the server generates an ephemeral Ed25519 keypair at startup and logs a warning, so tickets stop verifying after a restart. `BOOKING_SEAT_LOCK_SECONDS`, `BOOKING_LOCK_SWEEP_MS` and `BOOKING_TICKET_VALIDITY_HOURS` tune lock expiry, sweeper cadence and ticket lifetime.
 
+### Payments and webhooks
+
+`PAYMENT_PROVIDER` defaults to `SANDBOX`, which needs no external account: checkout creates an `sbx_...` intent and the passenger panel settles it through the sandbox-confirm endpoint. Set `PAYMENT_PROVIDER=STRIPE` with `STRIPE_API_KEY` and `STRIPE_WEBHOOK_SECRET` for Stripe test mode. Sandbox webhooks use HMAC-SHA256 over `<timestamp>.<body>` in `X-Payment-Signature` (`t=...,v1=...`), validated within `PAYMENTS_WEBHOOK_TOLERANCE_SECONDS`; the shared secret is `PAYMENTS_SANDBOX_WEBHOOK_SECRET`. `NOTIFICATIONS_REMINDER_POLL_MS` controls how often active reminders re-check live ETA.
+
 ## Frontend dashboard
 
-A React/TypeScript console reads the live backend through a Vite proxy, so it shows real health and platform data without mock data. Phase 2 adds sign-in, registration, role-restricted panels and operator approval. Phase 3 adds operator fleet tabs for buses, stops, routes, drivers, schedules, trips and generated seat inventory. Phase 4 adds a driver dashboard with browser geolocation, a WebSocket-backed live fleet panel, stale GPS flags and an admin demo-tracking fixture. Phase 5 adds a passenger search panel with ordered stop-pair search, scheduled-versus-estimated times, route detail and a Leaflet map showing stops and live vehicles. Phase 6 adds seat selection, booking confirmation and cancellable fare-only tickets with QR rendering for passengers, plus online ticket verification and a persistent offline sync queue for drivers.
+A React/TypeScript console reads the live backend through a Vite proxy, so it shows real health and platform data without mock data. Phase 2 adds sign-in, registration, role-restricted panels and operator approval. Phase 3 adds operator fleet tabs for buses, stops, routes, drivers, schedules, trips and generated seat inventory. Phase 4 adds a driver dashboard with browser geolocation, a WebSocket-backed live fleet panel, stale GPS flags and an admin demo-tracking fixture. Phase 5 adds a passenger search panel with ordered stop-pair search, scheduled-versus-estimated times, route detail and a Leaflet map showing stops and live vehicles. Phase 6 adds seat selection, booking confirmation and cancellable fare-only tickets with QR rendering for passengers, plus online ticket verification and a persistent offline sync queue for drivers. Phase 7 adds sandbox/Stripe-test checkout, signed and idempotent webhooks, passenger refunds, an in-app notification inbox, arrival reminders and operator-reported service disruptions with passenger and driver fan-out.
 
 ```bash
 cd frontend

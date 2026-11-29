@@ -3,6 +3,7 @@ import AdminPanel from './AdminPanel';
 import AuthPanel from './AuthPanel';
 import DriverPanel from './DriverPanel';
 import FleetPanel from './FleetPanel';
+import NotificationPanel from './NotificationPanel';
 import PassengerPanel from './PassengerPanel';
 import TrackingPanel from './TrackingPanel';
 import {
@@ -155,13 +156,13 @@ export default function App() {
       <main>
         <section className="hero">
           <div>
-            <p className="eyebrow">Phase 6 · booking and ticket verification</p>
+            <p className="eyebrow">Phase 7 · payments, notifications and disruptions</p>
             <h1>One view of the platform.</h1>
             <p className="lede">
               This dashboard reads real responses from the running Spring Boot service. Tokens,
               roles, operator isolation, fleet records, seat inventory, live GPS streams, stop
-              search, ETA estimates, seat locks and signed QR tickets are enforced by the backend,
-              not by the UI.
+              search, ETA estimates, seat locks, signed QR tickets, sandbox payments, signed
+              webhooks, reminders and disruption alerts are enforced by the backend, not by the UI.
             </p>
           </div>
           <button className="refresh-button" type="button" onClick={() => void loadPublic()}>
@@ -202,6 +203,8 @@ export default function App() {
             </div>
 
             {profileError && <div className="notice notice-error inline">{profileError}</div>}
+
+            <NotificationPanel />
 
             <div className="role-grid">
               {user.role === 'ADMIN' && <AdminPanel />}
@@ -311,9 +314,12 @@ export default function App() {
               <li>Seat locks allow exactly one concurrent booking per seat and expire automatically.</li>
               <li>Confirmed bookings issue Ed25519-signed QR tickets for offline-capable scanning.</li>
               <li>Drivers verify tickets online or sync queued scans after reconnecting.</li>
+              <li>Sandbox checkout confirms bookings and signed webhooks settle payments idempotently.</li>
+              <li>Passengers receive payment, reminder and disruption notifications in one inbox.</li>
+              <li>Operators report disruptions that fan out to affected passengers and drivers.</li>
             </ul>
             <p className="panel-footnote">
-              Fare payment integration arrives in the next phase.
+              Journey planning and feedback arrive in the next phase.
             </p>
           </article>
         </section>

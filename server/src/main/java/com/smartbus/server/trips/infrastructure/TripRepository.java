@@ -33,6 +33,8 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
 
     List<Trip> findAllByStatusAndOperatorId(String status, UUID operatorId);
 
+    List<Trip> findAllByRouteIdAndStatusIn(UUID routeId, Collection<String> statuses);
+
     Optional<Trip> findByScheduleIdAndServiceDate(UUID scheduleId, java.time.LocalDate serviceDate);
 
     List<Trip> findAllByRouteIdInAndServiceDateAndStatusIn(

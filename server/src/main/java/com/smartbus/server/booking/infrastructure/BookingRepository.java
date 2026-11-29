@@ -17,5 +17,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     List<Booking> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    List<Booking> findAllByTripIdAndStatus(UUID tripId, String status);
+
     List<Booking> findAllByStatusAndExpiresAtBefore(String status, Instant cutoff);
 }

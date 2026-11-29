@@ -1695,3 +1695,27 @@ footer {
     flex-direction: column;
   }
 }
+
+.notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.notification-item {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.notification-item.unread {
+  border-color: rgba(94, 214, 176, 0.45);
+  background: rgba(94, 214, 176, 0.08);
+}
+
+.notification-panel .fleet-list {
+  margin-top: 0.75rem;
+}

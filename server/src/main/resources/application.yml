@@ -67,6 +67,18 @@ booking:
     public-key: ${BOOKING_TICKET_PUBLIC_KEY:}
     validity-hours: ${BOOKING_TICKET_VALIDITY_HOURS:6}
 
+payments:
+  provider: ${PAYMENT_PROVIDER:SANDBOX}
+  webhook-tolerance-seconds: ${PAYMENTS_WEBHOOK_TOLERANCE_SECONDS:300}
+  sandbox:
+    webhook-secret: ${PAYMENTS_SANDBOX_WEBHOOK_SECRET:local-sandbox-webhook-secret}
+  stripe:
+    api-key: ${STRIPE_API_KEY:}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+
+notifications:
+  reminder-poll-ms: ${NOTIFICATIONS_REMINDER_POLL_MS:30000}
+
 bootstrap:
   admin:
     email: ${BOOTSTRAP_ADMIN_EMAIL:admin@smartbus.local}

@@ -821,3 +821,178 @@ export function verifyTicket(payload: OfflineValidation): Promise<VerifyTicketRe
 export function syncOfflineTickets(validations: OfflineValidation[]): Promise<OfflineSyncResult> {
   return operatorPost<OfflineSyncResult>('/api/v1/driver/tickets/verify/offline-sync', { validations });
 }
+
+export interface PaymentRefund {
+  refundId: string;
+  amount: number;
+  status: string;
+  providerRefundId: string | null;
+  reason: string | null;
+  processedAt: string | null;
+}
+
+export interface Checkout {
+  paymentId: string;
+  bookingId: string;
+  provider: string;
+  intentId: string;
+  amount: number;
+  currency: string;
+  status: string;
+  bookingExpiresAt: string | null;
+}
+
+export interface Payment {
+  paymentId: string;
+  bookingId: string;
+  provider: string;
+  intentId: string;
+  amount: number;
+  currency: string;
+  status: string;
+  failureReason: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  refunds: PaymentRefund[];
+}
+
+export function startCheckout(bookingId: string): Promise<Checkout> {
+  return operatorPost<Checkout>(`/api/v1/passenger/bookings/${bookingId}/checkout`, {});
+}
+
+export function fetchPayment(bookingId: string): Promise<Payment> {
+  return operatorGet<Payment>(`/api/v1/passenger/bookings/${bookingId}/payment`);
+}
+
+export function sandboxConfirm(paymentId: string, outcome: 'SUCCEEDED' | 'FAILED'): Promise<Payment> {
+  return operatorPost<Payment>(
+    `/api/v1/passenger/payments/${paymentId}/sandbox-confirm?outcome=${outcome}`,
+    {},
+  );
+}
+
+export function refundBooking(bookingId: string, reason?: string): Promise<Payment> {
+  const params = new URLSearchParams();
+  if (reason) {
+    params.set('reason', reason);
+  }
+  const suffix = params.toString();
+  return operatorPost<Payment>(
+    `/api/v1/passenger/bookings/${bookingId}/refund${suffix ? `?${suffix}` : ''}`,
+    {},
+  );
+}
+
+export interface AppNotification {
+  id: string;
+  tripId: string | null;
+  type: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  channel: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export function fetchNotifications(unreadOnly = false): Promise<AppNotification[]> {
+  return operatorGet<AppNotification[]>(`/api/v1/notifications?unreadOnly=${unreadOnly}`);
+}
+
+export function fetchUnreadNotificationCount(): Promise<{ count: number }> {
+  return operatorGet<{ count: number }>('/api/v1/notifications/unread-count');
+}
+
+export function markNotificationRead(notificationId: string): Promise<AppNotification> {
+  return envelope(request<ApiEnvelope<AppNotification>>(
+    `/api/v1/notifications/${notificationId}/read`,
+    { method: 'PATCH' },
+  ));
+}
+
+export function markAllNotificationsRead(): Promise<{ updated: number }> {
+  return envelope(request<ApiEnvelope<{ updated: number }>>('/api/v1/notifications/read-all', {
+    method: 'PATCH',
+  }));
+}
+
+export interface Reminder {
+  id: string;
+  tripId: string;
+  stopId: string;
+  stopName: string | null;
+  minutesBefore: number;
+  status: string;
+  estimatedArrival: string | null;
+  etaAvailable: boolean;
+  createdAt: string;
+}
+
+export interface ReminderPayload {
+  tripId: string;
+  stopId: string;
+  minutesBefore: number;
+}
+
+export function fetchReminders(): Promise<Reminder[]> {
+  return operatorGet<Reminder[]>('/api/v1/passenger/reminders');
+}
+
+export function createReminder(payload: ReminderPayload): Promise<Reminder> {
+  return operatorPost<Reminder>('/api/v1/passenger/reminders', payload);
+}
+
+export function cancelReminder(reminderId: string): Promise<Reminder> {
+  return operatorPost<Reminder>(`/api/v1/passenger/reminders/${reminderId}/cancel`, {});
+}
+
+export type DisruptionType = 'DELAY' | 'BREAKDOWN' | 'ROUTE_CHANGE' | 'SKIPPED_STOP' | 'CANCELLATION';
+export type DisruptionSeverity = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface Disruption {
+  id: string;
+  operatorId: string;
+  tripId: string | null;
+  routeId: string | null;
+  type: DisruptionType;
+  severity: DisruptionSeverity;
+  description: string | null;
+  startsAt: string;
+  endsAt: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface DisruptionPayload {
+  tripId?: string | null;
+  routeId?: string | null;
+  type: DisruptionType;
+  severity: DisruptionSeverity;
+  description?: string;
+  startsAt?: string;
+  endsAt?: string;
+}
+
+export function fetchActiveDisruptions(params: { routeId?: string; tripId?: string } = {}): Promise<Disruption[]> {
+  const search = new URLSearchParams();
+  if (params.routeId) {
+    search.set('routeId', params.routeId);
+  }
+  if (params.tripId) {
+    search.set('tripId', params.tripId);
+  }
+  const suffix = search.toString();
+  return operatorGet<Disruption[]>(`/api/v1/passenger/disruptions${suffix ? `?${suffix}` : ''}`);
+}
+
+export function fetchOperatorDisruptions(): Promise<Disruption[]> {
+  return operatorGet<Disruption[]>('/api/v1/operator/disruptions');
+}
+
+export function createDisruption(payload: DisruptionPayload): Promise<Disruption> {
+  return operatorPost<Disruption>('/api/v1/operator/disruptions', payload);
+}
+
+export function resolveDisruption(disruptionId: string): Promise<Disruption> {
+  return operatorPost<Disruption>(`/api/v1/operator/disruptions/${disruptionId}/resolve`, {});
+}

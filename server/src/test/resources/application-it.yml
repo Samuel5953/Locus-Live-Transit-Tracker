@@ -2,6 +2,15 @@ tracking:
   stale-check-ms: 3600000
   demo-interval-ms: 3600000
 
+payments:
+  provider: SANDBOX
+  webhook-tolerance-seconds: 300
+  sandbox:
+    webhook-secret: test-sandbox-webhook-secret
+
+notifications:
+  reminder-poll-ms: 3600000
+
 booking:
   seat-lock-seconds: 300
   lock-sweep-ms: 3600000

@@ -112,3 +112,22 @@
 - `TicketSigningServiceTest` covers sign/verify, QR encode/decode round-trips and malformed payload rejection.
 - `BookingConcurrencyIT` races two bookings for the same seat and asserts exactly one `201` and one `SEAT_UNAVAILABLE` response, then confirms a booking, verifies the signed QR once and rejects the replay.
 - Verified locally: `./mvnw verify` (including the new signing tests), `npm run typecheck`, `npm run lint` and `npm run build` pass. The Testcontainers suites remain compile-verified because Docker is unavailable in this environment.
+
+## Phase 7 deliverables
+
+- Pluggable `PaymentProvider` abstraction with a `SANDBOX` provider (default) and a `STRIPE` test-mode provider selected by `PAYMENT_PROVIDER`.
+- Passenger checkout creates or reuses a pending payment intent for a `PENDING_PAYMENT` booking; sandbox confirmation settles it without a real gateway.
+- HMAC-SHA256 webhook signatures with timestamp tolerance, constant-time comparison and multiple `v1` signatures; the public webhook endpoint verifies the signature before parsing.
+- Payment success confirms the booking and issues QR tickets; a lock that expired before settlement is auto-refunded and the passenger is notified. Webhook replays are idempotent.
+- Passenger refunds create a `refund` row, mark the payment `REFUNDED`, cancel the booking and release seats.
+- In-app notification inbox with unread counts, per-item read and mark-all-read.
+- Arrival reminders poll live ETA on a schedule, notify the passenger once the configured lead time is reached and stop polling triggered or cancelled reminders.
+- Operator service disruptions for a trip or a whole route, with severity and type; active disruptions fan out to confirmed passengers and the assigned driver, and can be resolved.
+- Frontend sandbox payment button, notification inbox, arrival reminder form and disruption banner for passengers; disruption reporting and resolution tab for operators.
+
+## Phase 7 verification evidence
+
+- `WebhookSignatureTest` covers valid signatures, tampered payloads, wrong secrets, stale timestamps, multiple signature versions and malformed headers.
+- `DisruptionServiceTest` verifies that creating a trip disruption notifies both a confirmed passenger and the assigned driver and records an audit event.
+- `PaymentFlowIT` is defined against a real PostGIS Testcontainer: sandbox checkout confirms a booking, repeated confirmation is idempotent, refunds cancel the booking, and signed webhooks settle payments while bad signatures return `400`.
+- Verified locally: `./mvnw verify` (including the new payment and disruption tests), `npm run typecheck`, `npm run lint` and `npm run build` pass. The Testcontainers suites remain compile-verified because Docker is unavailable in this environment.
