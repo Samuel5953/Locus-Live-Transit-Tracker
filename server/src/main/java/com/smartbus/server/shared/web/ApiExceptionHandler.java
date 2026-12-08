@@ -30,6 +30,7 @@ public class ApiExceptionHandler {
             case VALIDATION_FAILED, SEAT_UNAVAILABLE, GPS_STALE, TICKET_INVALID -> HttpStatus.BAD_REQUEST;
             case CONFLICT, TRIP_NOT_ACTIVE -> HttpStatus.CONFLICT;
             case PAYMENT_FAILED -> HttpStatus.PAYMENT_REQUIRED;
+            case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         return ResponseEntity.status(status).body(ApiResponse.failure(exception.getMessage()));

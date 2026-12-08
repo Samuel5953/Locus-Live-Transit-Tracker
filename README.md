@@ -1,6 +1,6 @@
 # Smart Bus Tracking and Transportation Management System
 
-A modular monolithic platform connecting passengers, drivers, bus operators and administrators. Phases 1–8 deliver the buildable backend foundation, the full normalized PostGIS schema, JWT authentication with rotating refresh tokens, RBAC, operator approval, audit logging, operator-scoped fleet and route management, schedule and trip assignment, seat inventory, driver GPS workflows, WebSocket live tracking, stale detection, passenger stop search, route detail with a Leaflet map, distance/speed ETA estimates, pessimistic seat locks, fare-only bookings, Ed25519-signed QR tickets, driver online verification and offline sync, sandbox payments, signed webhooks, notifications, reminders, disruptions, multi-bus journey planning, occupancy prediction, fleet deviation and stoppage alerts, feedback, lost and found, operator analytics, a live React dashboard, Docker Compose infrastructure, API documentation and CI.
+A modular monolithic platform connecting passengers, drivers, bus operators and administrators. Phases 1–9 deliver the buildable backend foundation, the full normalized PostGIS schema, JWT authentication with rotating refresh tokens, RBAC, operator approval, audit logging, operator-scoped fleet and route management, schedule and trip assignment, seat inventory, driver GPS workflows, WebSocket live tracking, stale detection, passenger stop search, route detail with a Leaflet map, distance/speed ETA estimates, pessimistic seat locks, fare-only bookings, Ed25519-signed QR tickets, driver online verification and offline sync, sandbox payments, signed webhooks, notifications, reminders, disruptions, multi-bus journey planning, occupancy prediction, fleet deviation and stoppage alerts, feedback, lost and found, operator analytics, request rate limiting, security hardening, production container images, a live React dashboard, Docker Compose infrastructure, API documentation and CI.
 
 ## Phase status
 
@@ -14,7 +14,7 @@ A modular monolithic platform connecting passengers, drivers, bus operators and 
 | 6 | Booking, seats, QR tickets | Complete |
 | 7 | Payments, notifications | Complete |
 | 8 | Journey planning, analytics, advanced features | Complete |
-| 9 | Testing, hardening, deployment | Planned |
+| 9 | Testing, hardening, deployment | Complete |
 
 Full roadmap: [docs/development-roadmap.md](docs/development-roadmap.md).
 
@@ -74,6 +74,14 @@ The service listens on `http://localhost:8080`:
 - Notifications: `GET /api/v1/notifications`, `GET /unread-count`, `PATCH /{id}/read`, `PATCH /read-all`
 - Reminders: `GET/POST /api/v1/passenger/reminders`, `POST /api/v1/passenger/reminders/{id}/cancel`
 - Disruptions: `GET /api/v1/passenger/disruptions`; operator `GET/POST /api/v1/operator/disruptions`, `POST /{id}/resolve`
+- Journey planner: `GET /api/v1/passenger/journeys?originStopId=&destinationStopId=&date=&maxTransfers=`
+- Occupancy: `GET /api/v1/passenger/trips/{id}/occupancy`; driver `POST /api/v1/driver/trips/{id}/occupancy`
+- Trip alerts: `GET /api/v1/passenger/trips/{id}/alerts`; operator `GET /api/v1/operator/alerts`, `POST /{id}/resolve`
+- Analytics: `GET /api/v1/operator/analytics/summary`, `GET /api/v1/operator/analytics/routes`
+- Feedback: `GET/POST /api/v1/passenger/feedback`; operator `GET /api/v1/operator/feedback`, `GET /feedback/summary`
+- Lost and found: `GET/POST /api/v1/passenger/lost-items`, `POST /{id}/close`; operator `GET /api/v1/operator/lost-items`, `POST /{id}/status`
+
+Rate limiting applies to `/api/**` and returns `429` with `Retry-After` when a client exceeds `RATE_LIMIT_REQUESTS` within `RATE_LIMIT_WINDOW_SECONDS`; auth endpoints use the stricter `RATE_LIMIT_AUTH_REQUESTS` bucket.
 
 Stop infrastructure with `docker compose down` (add `-v` to delete volumes).
 
@@ -87,7 +95,7 @@ Set `BOOKING_TICKET_PRIVATE_KEY` (base64 PKCS#8) and `BOOKING_TICKET_PUBLIC_KEY`
 
 ## Frontend dashboard
 
-A React/TypeScript console reads the live backend through a Vite proxy, so it shows real health and platform data without mock data. Phase 2 adds sign-in, registration, role-restricted panels and operator approval. Phase 3 adds operator fleet tabs for buses, stops, routes, drivers, schedules, trips and generated seat inventory. Phase 4 adds a driver dashboard with browser geolocation, a WebSocket-backed live fleet panel, stale GPS flags and an admin demo-tracking fixture. Phase 5 adds a passenger search panel with ordered stop-pair search, scheduled-versus-estimated times, route detail and a Leaflet map showing stops and live vehicles. Phase 6 adds seat selection, booking confirmation and cancellable fare-only tickets with QR rendering for passengers, plus online ticket verification and a persistent offline sync queue for drivers. Phase 7 adds sandbox/Stripe-test checkout, signed and idempotent webhooks, passenger refunds, an in-app notification inbox, arrival reminders and operator-reported service disruptions with passenger and driver fan-out.
+A React/TypeScript console reads the live backend through a Vite proxy, so it shows real health and platform data without mock data. Phase 2 adds sign-in, registration, role-restricted panels and operator approval. Phase 3 adds operator fleet tabs for buses, stops, routes, drivers, schedules, trips and generated seat inventory. Phase 4 adds a driver dashboard with browser geolocation, a WebSocket-backed live fleet panel, stale GPS flags and an admin demo-tracking fixture. Phase 5 adds a passenger search panel with ordered stop-pair search, scheduled-versus-estimated times, route detail and a Leaflet map showing stops and live vehicles. Phase 6 adds seat selection, booking confirmation and cancellable fare-only tickets with QR rendering for passengers, plus online ticket verification and a persistent offline sync queue for drivers. Phase 7 adds sandbox/Stripe-test checkout, signed and idempotent webhooks, passenger refunds, an in-app notification inbox, arrival reminders and operator-reported service disruptions with passenger and driver fan-out. Phase 8 adds a multi-bus journey planner with load and alert inspection, passenger feedback and lost-and-found reporting, operator analytics, fleet alert resolution and driver occupancy reporting.
 
 ```bash
 cd frontend
@@ -95,16 +103,27 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5273`. Set `VITE_BACKEND_URL` if the backend is not on `http://localhost:18080`. Use `npm run build`, `npm run typecheck` and `npm run lint` before committing frontend changes.
+Open `http://localhost:5273`. Set `VITE_BACKEND_URL` if the backend is not on `http://localhost:18080`. Use `npm run test`, `npm run build`, `npm run typecheck` and `npm run lint` before committing frontend changes.
 
 ## Build and test
 
 ```bash
 ./mvnw verify                       # compile + unit tests
 ./mvnw -Pintegration verify         # adds Testcontainers PostGIS tests (requires Docker)
+cd frontend && npm test             # Vitest component and API-client tests
 ```
 
-Unit tests cover the shared kernel, controllers, the distance/speed ETA strategy and Ed25519 ticket signing/QR round-trips. `DatabaseSchemaIT` verifies migrations, unique email and generated geography columns. `AuthFlowIT` verifies registration, login, JWT access, RBAC, operator approval, refresh rotation and family-wide revocation on token reuse. `FleetFlowIT` verifies operator-scoped fleet, stop, route, driver, schedule and trip flows, generated seat inventory and cross-operator isolation. `TrackingFlowIT` verifies driver trip lifecycle, GPS ingest, stale detection, role-scoped live queries and demo fixture seeding. `PassengerFlowIT` verifies ordered stop search, route detail, seat availability and ETA estimates that differ from scheduled times once a vehicle is live. `BookingConcurrencyIT` verifies that exactly one concurrent booking wins a seat, that confirmation issues signed tickets and that a driver can verify a ticket once.
+Unit tests cover the shared kernel, controllers, the distance/speed ETA strategy, Ed25519 ticket signing/QR round-trips, webhook signatures, disruption fan-out, occupancy prediction, anomaly detection, journey-graph planning, feedback and lost-and-found services and rate limiting. `DatabaseSchemaIT` verifies migrations, unique email and generated geography columns. `AuthFlowIT` verifies registration, login, JWT access, RBAC, operator approval, refresh rotation and family-wide revocation on token reuse. `FleetFlowIT` verifies operator-scoped fleet, stop, route, driver, schedule and trip flows, generated seat inventory and cross-operator isolation. `TrackingFlowIT` verifies driver trip lifecycle, GPS ingest, stale detection, role-scoped live queries and demo fixture seeding. `PassengerFlowIT` verifies ordered stop search, route detail, seat availability and ETA estimates that differ from scheduled times once a vehicle is live. `BookingConcurrencyIT` verifies that exactly one concurrent booking wins a seat, that confirmation issues signed tickets and that a driver can verify a ticket once.
+
+## Production deployment
+
+```bash
+cp .env.example .env
+# set strong DB_PASSWORD and JWT_SECRET in .env
+docker compose -f docker-compose.prod.yml up --build -d
+```
+
+This builds a non-root backend image and an nginx frontend image, runs PostgreSQL/PostGIS and Redis with health checks, and publishes the app on `FRONTEND_PORT` (default `8088`). The `prod` Spring profile hides Swagger, suppresses stack traces, limits actuator exposure and refuses to start with placeholder secrets. See [docs/environment.md](docs/environment.md#production-deployment).
 
 ## Repository layout
 
@@ -113,7 +132,9 @@ pom.xml                 Maven parent (Java 21, Spring Boot 3.5)
 common/                 Shared kernel: roles, GeoPoint, API envelope, errors
 server/                 Single Spring Boot deployable, business modules as packages
 frontend/               React/TypeScript dashboard with live backend proxy
-docker-compose.yml      PostgreSQL + PostGIS and Redis
+Dockerfile              Multi-stage backend image
+docker-compose.yml      PostgreSQL + PostGIS and Redis for local development
+docker-compose.prod.yml Production stack: backend, nginx frontend, PostGIS, Redis
 docs/                   Architecture, schema, environment and roadmap documentation
 ```
 

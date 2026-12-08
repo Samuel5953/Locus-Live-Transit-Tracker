@@ -151,3 +151,18 @@
 - `OccupancyServiceTest` covers fresh observed counts, historical blending and capacity capping; `TripAnomalyDetectorTest` covers deviation and stoppage detection; `JourneyGraphTest` covers direct journeys, transfers, invalid connection windows and ordering.
 - `FeedbackServiceTest` verifies confirmed-booking gating, duplicate prevention, bus derivation and operator rating summaries; `LostItemServiceTest` verifies reporting, passenger closure and operator-scoped status transitions.
 - Verified locally: `./mvnw verify`, `npm run typecheck`, `npm run lint` and `npm run build` pass. The Testcontainers suites remain compile-verified because Docker is unavailable in this environment.
+
+## Phase 9 deliverables
+
+- In-memory request rate limiter for `/api/**` with separate, stricter buckets for login, registration and refresh, `Retry-After` responses and exemptions for webhook callbacks and preflight requests.
+- Security hardening: explicit frame, content-type, referrer and HSTS headers; stripped error details and stack traces; reduced actuator exposure; a `prod` profile that hides Swagger and refuses placeholder JWT secrets or short bootstrap admin passwords.
+- Multi-stage, non-root backend Docker image with a health check, and an nginx frontend image that proxies API, actuator, docs and WebSocket traffic.
+- `docker-compose.prod.yml` production stack with PostGIS/Redis health checks and database-gated startup.
+- Backend rate-limit unit tests and a Vitest/Testing Library frontend test suite, plus separate backend and frontend CI workflows.
+- Final documentation for configuration, production deployment and the completed roadmap.
+
+## Phase 9 verification evidence
+
+- `RateLimitFilterTest` verifies per-client windows, separate auth limits, the `429`/`Retry-After` response and disabled/exempt paths.
+- Frontend Vitest tests verify token storage behaviour and render the journey planner against a mocked API.
+- Verified locally: `./mvnw verify` (unit tests), `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` pass. The Testcontainers suites remain compile-verified because Docker is unavailable in this environment.
