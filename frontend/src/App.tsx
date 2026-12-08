@@ -8,6 +8,7 @@ import OperatorInsightsPanel from './OperatorInsightsPanel';
 import PassengerEngagementPanel from './PassengerEngagementPanel';
 import PassengerPanel from './PassengerPanel';
 import PlannerPanel from './PlannerPanel';
+import ScrollToTop from './ScrollToTop';
 import TrackingPanel from './TrackingPanel';
 import {
   clearTokens,
@@ -43,6 +44,13 @@ function Stat({ label, value }: { label: string; value: string }) {
     </article>
   );
 }
+
+const roleLabels: Record<string, string> = {
+  ADMIN: 'Administrator',
+  OPERATOR: 'Operator',
+  DRIVER: 'Driver',
+  PASSENGER: 'Passenger',
+};
 
 export default function App() {
   const [platform, setPlatform] = useState<PlatformInfo | null>(null);
@@ -130,43 +138,67 @@ export default function App() {
   }
 
   const isUp = health?.status === 'UP';
+  const quickNavItems = user
+    ? [
+        { id: 'session', label: 'Overview' },
+        { id: 'notifications', label: 'Notifications' },
+        ...(user.role === 'ADMIN' ? [{ id: 'admin-tools', label: 'Admin tools' }] : []),
+        ...(user.role === 'PASSENGER'
+          ? [
+              { id: 'find-a-bus', label: 'Find a bus' },
+              { id: 'journey-planner', label: 'Journey planner' },
+              { id: 'trip-feedback', label: 'Feedback' },
+            ]
+          : []),
+        ...(user.role === 'DRIVER' ? [{ id: 'driver-dashboard', label: 'My trips' }] : []),
+        ...(user.role === 'OPERATOR'
+          ? [
+              { id: 'fleet-management', label: 'Fleet' },
+              { id: 'operator-insights', label: 'Insights' },
+            ]
+          : []),
+        { id: 'live-fleet', label: 'Live fleet' },
+      ]
+    : [];
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">SB</span>
-          <div>
-            <strong>Smart Bus</strong>
-            <span>Operations console</span>
+        <div className="topbar-inner">
+          <div className="brand">
+            <span className="brand-mark">SB</span>
+            <div>
+              <strong>Smart Bus</strong>
+              <span>Operations console</span>
+            </div>
           </div>
-        </div>
-        <div className="header-status">
-          <div className={`status-pill ${isUp ? 'up' : 'down'}`} aria-live="polite">
-            <span className="status-dot" />
-            {state === 'loading' ? 'Connecting' : isUp ? 'Backend online' : 'Backend offline'}
+          <div className="header-status">
+            <div className={`status-pill ${isUp ? 'up' : 'down'}`} aria-live="polite">
+              <span className="status-dot" />
+              {state === 'loading' ? 'Connecting' : isUp ? 'Backend online' : 'Backend offline'}
+            </div>
+            {user ? (
+              <button type="button" className="secondary-button" onClick={() => void handleLogout()}>
+                Sign out
+              </button>
+            ) : (
+              <span className="status-pill">{checkingSession ? 'Checking session' : 'Not signed in'}</span>
+            )}
           </div>
-          {user ? (
-            <button type="button" className="secondary-button" onClick={() => void handleLogout()}>
-              Sign out
-            </button>
-          ) : (
-            <span className="status-pill">{checkingSession ? 'Checking session' : 'Not signed in'}</span>
-          )}
         </div>
       </header>
 
-      <main>
+      <main id="main-content">
         <section className="hero">
           <div>
-            <p className="eyebrow">Phase 8 · journey planning, analytics and feedback</p>
-            <h1>One view of the platform.</h1>
+            <p className="eyebrow">Smart Bus operations</p>
+            <h1>Your whole bus network, in one place.</h1>
             <p className="lede">
-              This dashboard reads real responses from the running Spring Boot service. Tokens,
-              roles, operator isolation, fleet records, seat inventory, live GPS streams, stop
-              search, ETA estimates, seat locks, signed QR tickets, sandbox payments, signed
-              webhooks, reminders, disruptions, multi-bus journeys, occupancy prediction, fleet
-              alerts, feedback and lost-and-found are enforced by the backend, not by the UI.
+              Track vehicles live, plan journeys, book seats and keep your fleet moving. Everything
+              here is connected to the live service, so your data is always up to date.
             </p>
           </div>
           <button className="refresh-button" type="button" onClick={() => void loadPublic()}>
@@ -196,22 +228,39 @@ export default function App() {
         {!checkingSession && !user && <AuthPanel onAuthenticated={handleAuthenticated} />}
 
         {user && (
-          <section className="session-section">
+          <section className="session-section" id="session">
             <div className="session-banner">
               <div>
-                <p className="eyebrow">Active session</p>
+                <p className="eyebrow">Signed in</p>
                 <h2>{user.email}</h2>
-                <p>Role {user.role} · Status {user.status}</p>
+                <p>
+                  {roleLabels[user.role] ?? user.role} ·{' '}
+                  {user.status === 'ACTIVE' ? 'Active' : user.status}
+                </p>
               </div>
-              <span className="phase-badge">{user.role}</span>
+              <span className="tag-badge">{roleLabels[user.role] ?? user.role}</span>
             </div>
+
+            <nav className="quick-nav" aria-label="Page sections">
+              {quickNavItems.map((item) => (
+                <a key={item.id} href={`#${item.id}`}>
+                  {item.label}
+                </a>
+              ))}
+            </nav>
 
             {profileError && <div className="notice notice-error inline">{profileError}</div>}
 
-            <NotificationPanel />
+            <div id="notifications">
+              <NotificationPanel />
+            </div>
 
             <div className="role-grid">
-              {user.role === 'ADMIN' && <AdminPanel />}
+              {user.role === 'ADMIN' && (
+                <div id="admin-tools">
+                  <AdminPanel />
+                </div>
+              )}
 
               {profile && 'companyName' in profile && (
                 <article className="panel role-panel">
@@ -238,46 +287,59 @@ export default function App() {
 
             {user.role === 'PASSENGER' && (
               <>
-                <PassengerPanel />
-                <PlannerPanel />
-                <PassengerEngagementPanel />
+                <div id="find-a-bus">
+                  <PassengerPanel />
+                </div>
+                <div id="journey-planner">
+                  <PlannerPanel />
+                </div>
+                <div id="trip-feedback">
+                  <PassengerEngagementPanel />
+                </div>
               </>
             )}
-            {user.role === 'DRIVER' && <DriverPanel />}
+            {user.role === 'DRIVER' && (
+              <div id="driver-dashboard">
+                <DriverPanel />
+              </div>
+            )}
             {user.role === 'OPERATOR' && (
               <>
-                <FleetPanel />
-                <OperatorInsightsPanel />
+                <div id="fleet-management">
+                  <FleetPanel />
+                </div>
+                <div id="operator-insights">
+                  <OperatorInsightsPanel />
+                </div>
               </>
             )}
-            <TrackingPanel />
+            <div id="live-fleet">
+              <TrackingPanel />
+            </div>
           </section>
         )}
 
         <section className="section">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">From /api/v1/platform/info</p>
-              <h2>Platform modules</h2>
+              <p className="eyebrow">Platform services</p>
+              <h2>What powers the console</h2>
             </div>
-            <p>Capabilities reported by the backend, with the phase that activates each one.</p>
+            <p>Every module below is active in the running service.</p>
           </div>
 
           {platform ? (
             <div className="module-grid">
               {platform.modules.map((module) => {
                 const detail = moduleDetails[module] ?? {
-                  description: 'Planned capability',
-                  phase: 0,
+                  description: 'Additional platform capability',
                 };
 
                 return (
                   <article className="module-card" key={module}>
                     <div className="module-card-top">
                       <h3>{module}</h3>
-                      <span className="phase-badge">
-                        {detail.phase > 0 ? `Phase ${detail.phase}` : 'Planned'}
-                      </span>
+                      <span className="tag-badge">Live</span>
                     </div>
                     <p>{detail.description}</p>
                   </article>
@@ -313,37 +375,33 @@ export default function App() {
           </article>
 
           <article className="panel">
-            <p className="eyebrow">Available now</p>
-            <h2>What this build proves</h2>
+            <p className="eyebrow">Highlights</p>
+            <h2>What's included</h2>
             <ul className="check-list">
-              <li>JWT access tokens are validated on every protected request.</li>
-              <li>Refresh tokens rotate and reuse revokes the whole token family.</li>
-              <li>RBAC returns 403 across passenger, operator and admin routes.</li>
-              <li>Operator approval, audit events and admin bootstrap are database-backed.</li>
-              <li>Fleet, routes, schedules and trips are isolated per verified operator.</li>
-              <li>Trip creation generates seat inventory from the assigned bus.</li>
-              <li>Drivers start trips and stream browser GPS positions into PostGIS.</li>
-              <li>Live trips broadcast over WebSocket with stale detection after 30 seconds.</li>
-              <li>Passengers search ordered stop pairs and see scheduled times with live ETA estimates.</li>
-              <li>Route detail combines a Leaflet map, stop sequence and live vehicles.</li>
-              <li>Seat locks allow exactly one concurrent booking per seat and expire automatically.</li>
-              <li>Confirmed bookings issue Ed25519-signed QR tickets for offline-capable scanning.</li>
-              <li>Drivers verify tickets online or sync queued scans after reconnecting.</li>
-              <li>Sandbox checkout confirms bookings and signed webhooks settle payments idempotently.</li>
-              <li>Passengers receive payment, reminder and disruption notifications in one inbox.</li>
-              <li>Operators report disruptions that fan out to affected passengers and drivers.</li>
-              <li>Journey planning connects multiple buses and operators across transfer windows.</li>
-              <li>Occupancy predictions blend live driver reports, bookings and route history.</li>
-              <li>Fleet alerts flag route deviations and unexpected stoppages automatically.</li>
-              <li>Passengers rate confirmed trips and report lost items; operators resolve both.</li>
+              <li>Secure sign-in with rotating sessions and role-based access.</li>
+              <li>Operators manage their own fleet, routes, schedules and trips.</li>
+              <li>Seats are locked during checkout so double bookings cannot happen.</li>
+              <li>Confirmed bookings issue signed QR tickets for fast boarding.</li>
+              <li>Drivers verify tickets online or sync scans when back online.</li>
+              <li>Live GPS tracking with automatic stale-vehicle detection.</li>
+              <li>Passengers search stops and see live arrival estimates.</li>
+              <li>Route maps show stops and vehicles in real time.</li>
+              <li>Sandbox checkout confirms bookings; signed webhooks settle payments safely.</li>
+              <li>Payment, reminder and disruption alerts arrive in one inbox.</li>
+              <li>Operators publish disruptions to affected passengers and drivers.</li>
+              <li>Journey planning connects multiple buses and transfers.</li>
+              <li>Occupancy predictions blend driver reports, bookings and history.</li>
+              <li>Automatic alerts flag route deviations and long stoppages.</li>
+              <li>Passengers rate trips and report lost items; operators resolve both.</li>
             </ul>
             <p className="panel-footnote">
-              All eight feature phases are now represented in the console. Phase 9 adds hardening,
-              full test coverage and the deployment profile.
+              Every capability above is enforced by the live backend, not simulated in the browser.
             </p>
           </article>
         </section>
       </main>
+
+      <ScrollToTop />
 
       <footer>{platform?.name ?? 'Smart Bus Platform'} · {platform?.version ?? '0.1.0'}</footer>
     </div>

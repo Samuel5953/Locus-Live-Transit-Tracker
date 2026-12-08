@@ -268,7 +268,7 @@ export default function DriverPanel() {
     <article className="panel driver-panel">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 4 · driver dashboard</p>
+          <p className="eyebrow">Driver dashboard</p>
           <h2>{profile ? profile.fullName : 'Driver dashboard'}</h2>
           {profile && (
             <p className="panel-subtitle">

@@ -163,7 +163,7 @@ export default function FleetPanel() {
     <section className="panel fleet-panel">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 3 · fleet operations</p>
+          <p className="eyebrow">Fleet operations</p>
           <h2>Fleet management</h2>
         </div>
         <button className="secondary-button" type="button" onClick={() => void loadAll()} disabled={loading}>

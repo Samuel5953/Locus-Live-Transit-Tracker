@@ -91,7 +91,7 @@ export default function AdminPanel() {
       <div className="demo-block">
         <div className="panel-title">
           <div>
-            <p className="eyebrow">Phase 4 demo</p>
+            <p className="eyebrow">Demo tools</p>
             <h3>Tracking fixture</h3>
           </div>
           <button

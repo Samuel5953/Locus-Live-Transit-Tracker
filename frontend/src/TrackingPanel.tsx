@@ -126,7 +126,7 @@ export default function TrackingPanel() {
     <section className="panel tracking-panel">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 4 · live tracking</p>
+          <p className="eyebrow">Live tracking</p>
           <h2>Live fleet</h2>
           <p className="panel-subtitle">
             {trips.length} active trips · {liveCount} live · {staleCount} stale
