@@ -19,9 +19,12 @@ export interface MapVehicle {
 }
 
 interface RouteMapProps {
-  stops: MapStop[];
+  stops?: MapStop[];
   vehicles: MapVehicle[];
+  ariaLabel?: string;
 }
+
+const EMPTY_STOPS: MapStop[] = [];
 
 function popupElement(title: string, subtitle: string): HTMLElement {
   const container = document.createElement('div');
@@ -34,7 +37,11 @@ function popupElement(title: string, subtitle: string): HTMLElement {
   return container;
 }
 
-export default function RouteMap({ stops, vehicles }: RouteMapProps) {
+export default function RouteMap({
+  stops = EMPTY_STOPS,
+  vehicles,
+  ariaLabel = 'Route map',
+}: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
@@ -115,5 +122,5 @@ export default function RouteMap({ stops, vehicles }: RouteMapProps) {
     }
   }, [stops, vehicles]);
 
-  return <div ref={containerRef} className="leaflet-map" aria-label="Route map" />;
+  return <div ref={containerRef} className="leaflet-map" role="region" aria-label={ariaLabel} />;
 }

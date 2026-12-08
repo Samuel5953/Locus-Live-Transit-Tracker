@@ -1132,53 +1132,28 @@ footer {
   color: #9dbaff;
 }
 
-.tracking-map {
+.tracking-map-shell {
   position: relative;
-  height: 20rem;
   margin-top: 1rem;
-  overflow: hidden;
-  border: 1px solid rgba(79, 140, 255, 0.25);
-  border-radius: 0.9rem;
-  background: rgba(11, 23, 32, 0.6);
 }
 
-.tracking-map-grid {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgba(79, 140, 255, 0.1) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(79, 140, 255, 0.1) 1px, transparent 1px);
-  background-size: 2.5rem 2.5rem;
+.tracking-map-shell .leaflet-map {
+  height: 20rem;
+  margin-top: 0;
 }
 
 .tracking-map-empty {
   position: absolute;
   inset: 0;
+  z-index: 800;
   display: grid;
   place-items: center;
-  color: #6f8793;
+  border: 1px solid rgba(79, 140, 255, 0.25);
+  border-radius: 0.9rem;
+  background: rgba(11, 23, 32, 0.72);
+  color: #a9bec9;
   font-size: 0.9rem;
-}
-
-.bus-marker {
-  position: absolute;
-  z-index: 1;
-  transform: translate(-50%, -50%);
-  padding: 0.3rem 0.5rem;
-  border: 1px solid rgba(42, 203, 171, 0.5);
-  border-radius: 999px;
-  background: rgba(42, 203, 171, 0.18);
-  color: #7ff0d6;
-  font-size: 0.68rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.bus-marker.stale {
-  border-color: rgba(255, 122, 122, 0.5);
-  background: rgba(255, 122, 122, 0.18);
-  color: #ffb3b3;
+  pointer-events: none;
 }
 
 .tracking-stats {
@@ -1204,7 +1179,7 @@ footer {
     justify-content: flex-start;
   }
 
-  .tracking-map {
+  .tracking-map-shell .leaflet-map {
     height: 16rem;
   }
 }

@@ -120,6 +120,13 @@ export default function App() {
       });
   }, [user]);
 
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [user?.id]);
+
   function handleAuthenticated(auth: AuthResponse) {
     setUser({
       id: auth.userId,

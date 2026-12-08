@@ -23,6 +23,6 @@ describe('ScrollToTop', () => {
     expect(button).toHaveClass('visible');
 
     fireEvent.click(button);
-    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'smooth' });
   });
 });
