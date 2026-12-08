@@ -996,3 +996,229 @@ export function createDisruption(payload: DisruptionPayload): Promise<Disruption
 export function resolveDisruption(disruptionId: string): Promise<Disruption> {
   return operatorPost<Disruption>(`/api/v1/operator/disruptions/${disruptionId}/resolve`, {});
 }
+
+export interface JourneyLeg {
+  tripId: string;
+  routeId: string;
+  routeCode: string | null;
+  routeName: string | null;
+  operatorName: string | null;
+  busRegistration: string | null;
+  originStopId: string;
+  originStopCode: string | null;
+  originStopName: string | null;
+  destinationStopId: string;
+  destinationStopCode: string | null;
+  destinationStopName: string | null;
+  departureAt: string;
+  arrivalAt: string;
+  fareAmount: number | null;
+  currency: string | null;
+  availableSeats: number;
+}
+
+export interface JourneyPlan {
+  legs: JourneyLeg[];
+  transfers: number;
+  departureAt: string;
+  arrivalAt: string;
+  durationSeconds: number;
+  totalFare: number | null;
+  currency: string | null;
+}
+
+export function planJourney(
+  originStopId: string,
+  destinationStopId: string,
+  date: string,
+  maxTransfers?: number,
+): Promise<JourneyPlan[]> {
+  const params = new URLSearchParams({ originStopId, destinationStopId, date });
+  if (maxTransfers !== undefined) {
+    params.set('maxTransfers', String(maxTransfers));
+  }
+  return operatorGet<JourneyPlan[]>(`/api/v1/passenger/journeys?${params.toString()}`);
+}
+
+export interface TripOccupancy {
+  tripId: string;
+  capacity: number;
+  bookedSeats: number;
+  predictedPassengers: number;
+  occupancyPercent: number;
+  level: 'LOW' | 'MEDIUM' | 'HIGH';
+  basis: 'OBSERVED' | 'HISTORICAL' | 'BOOKINGS';
+  sampleSize: number;
+  asOf: string;
+}
+
+export function fetchTripOccupancy(tripId: string): Promise<TripOccupancy> {
+  return operatorGet<TripOccupancy>(`/api/v1/passenger/trips/${tripId}/occupancy`);
+}
+
+export function reportTripOccupancy(tripId: string, passengerCount: number): Promise<TripOccupancy> {
+  return operatorPost<TripOccupancy>(`/api/v1/driver/trips/${tripId}/occupancy`, { passengerCount });
+}
+
+export type TripAlertType = 'DEVIATION' | 'STOPPAGE';
+export type TripAlertSeverity = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface TripAlert {
+  id: string;
+  tripId: string;
+  operatorId: string;
+  type: TripAlertType;
+  severity: TripAlertSeverity;
+  status: string;
+  detail: string | null;
+  detectedAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+}
+
+export function fetchOperatorTripAlerts(status?: string): Promise<TripAlert[]> {
+  const params = new URLSearchParams();
+  if (status) {
+    params.set('status', status);
+  }
+  const suffix = params.toString();
+  return operatorGet<TripAlert[]>(`/api/v1/operator/alerts${suffix ? `?${suffix}` : ''}`);
+}
+
+export function resolveTripAlert(alertId: string): Promise<TripAlert> {
+  return operatorPost<TripAlert>(`/api/v1/operator/alerts/${alertId}/resolve`, {});
+}
+
+export function fetchTripAlerts(tripId: string): Promise<TripAlert[]> {
+  return operatorGet<TripAlert[]>(`/api/v1/passenger/trips/${tripId}/alerts`);
+}
+
+export interface AnalyticsSummary {
+  from: string;
+  to: string;
+  tripCount: number;
+  completedTrips: number;
+  cancelledTrips: number;
+  confirmedBookings: number;
+  passengers: number;
+  grossRevenue: number;
+  refundedAmount: number;
+  netRevenue: number;
+  averageRating: number;
+  feedbackCount: number;
+  averageOccupancy: number;
+  onTimeRate: number;
+}
+
+export interface RouteAnalytics {
+  routeId: string;
+  routeCode: string | null;
+  routeName: string | null;
+  trips: number;
+  confirmedBookings: number;
+  passengers: number;
+  revenue: number;
+  averageRating: number;
+  averageOccupancy: number;
+}
+
+function analyticsRange(from?: string, to?: string): string {
+  const params = new URLSearchParams();
+  if (from) {
+    params.set('from', from);
+  }
+  if (to) {
+    params.set('to', to);
+  }
+  const suffix = params.toString();
+  return suffix ? `?${suffix}` : '';
+}
+
+export function fetchAnalyticsSummary(from?: string, to?: string): Promise<AnalyticsSummary> {
+  return operatorGet<AnalyticsSummary>(`/api/v1/operator/analytics/summary${analyticsRange(from, to)}`);
+}
+
+export function fetchRouteAnalytics(from?: string, to?: string): Promise<RouteAnalytics[]> {
+  return operatorGet<RouteAnalytics[]>(`/api/v1/operator/analytics/routes${analyticsRange(from, to)}`);
+}
+
+export interface Feedback {
+  id: string;
+  userId: string;
+  tripId: string | null;
+  busId: string | null;
+  rating: number;
+  comment: string | null;
+  status: string;
+  createdAt: string;
+}
+
+export interface FeedbackSummary {
+  averageRating: number;
+  count: number;
+  distribution: Record<string, number>;
+}
+
+export interface FeedbackPayload {
+  tripId?: string | null;
+  busId?: string | null;
+  rating: number;
+  comment?: string;
+}
+
+export function createFeedback(payload: FeedbackPayload): Promise<Feedback> {
+  return operatorPost<Feedback>('/api/v1/passenger/feedback', payload);
+}
+
+export function fetchMyFeedback(): Promise<Feedback[]> {
+  return operatorGet<Feedback[]>('/api/v1/passenger/feedback');
+}
+
+export function fetchOperatorFeedback(): Promise<Feedback[]> {
+  return operatorGet<Feedback[]>('/api/v1/operator/feedback');
+}
+
+export function fetchFeedbackSummary(): Promise<FeedbackSummary> {
+  return operatorGet<FeedbackSummary>('/api/v1/operator/feedback/summary');
+}
+
+export interface LostItem {
+  id: string;
+  reporterId: string;
+  tripId: string | null;
+  stopId: string | null;
+  itemName: string;
+  description: string | null;
+  contactPhone: string | null;
+  status: string;
+  reportedAt: string;
+  resolvedAt: string | null;
+}
+
+export interface LostItemPayload {
+  tripId?: string | null;
+  stopId?: string | null;
+  itemName: string;
+  description?: string;
+  contactPhone?: string;
+}
+
+export function reportLostItem(payload: LostItemPayload): Promise<LostItem> {
+  return operatorPost<LostItem>('/api/v1/passenger/lost-items', payload);
+}
+
+export function fetchMyLostItems(): Promise<LostItem[]> {
+  return operatorGet<LostItem[]>('/api/v1/passenger/lost-items');
+}
+
+export function closeLostItem(itemId: string): Promise<LostItem> {
+  return operatorPost<LostItem>(`/api/v1/passenger/lost-items/${itemId}/close`, {});
+}
+
+export function fetchOperatorLostItems(): Promise<LostItem[]> {
+  return operatorGet<LostItem[]>('/api/v1/operator/lost-items');
+}
+
+export function updateLostItemStatus(itemId: string, status: string): Promise<LostItem> {
+  return operatorPost<LostItem>(`/api/v1/operator/lost-items/${itemId}/status`, { status });
+}

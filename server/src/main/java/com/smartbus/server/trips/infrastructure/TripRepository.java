@@ -19,6 +19,8 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
 
     List<Trip> findAllByOperatorIdAndPlannedDepartureBetween(UUID operatorId, Instant from, Instant to);
 
+    List<Trip> findAllByRouteIdAndPlannedDepartureBetween(UUID routeId, Instant from, Instant to);
+
     List<Trip> findAllByStatusAndPlannedDepartureBefore(String status, Instant cutoff);
 
     List<Trip> findAllByGpsStatus(String gpsStatus);

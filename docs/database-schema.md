@@ -18,6 +18,7 @@ Migration `V1__initial_schema.sql` creates the complete Phase 1 model. Flyway is
 | `seat_inventory`, `booking`, `booking_seat` | Seat state, reservations and the unique trip/seat guard |
 | `payment`, `refund`, `ticket`, `ticket_validation` | Provider references, signed QR tickets, online/offline verification |
 | `notification`, `passenger_feedback`, `service_disruption`, `lost_item`, `occupancy_record` | Passenger-facing and operational events |
+| `trip_alert` | Open/resolved fleet deviation and stoppage alerts per trip (added in `V3__phase8_trip_alerts.sql`) |
 | `favourite_route`, `favourite_bus`, `reminder` | Passenger preferences and stop reminders |
 
 ## Relationships

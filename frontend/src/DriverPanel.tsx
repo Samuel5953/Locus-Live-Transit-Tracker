@@ -3,6 +3,7 @@ import {
   completeDriverTrip,
   fetchDriverProfile,
   fetchDriverTrips,
+  reportTripOccupancy,
   sendDriverLocation,
   startDriverTrip,
   syncOfflineTickets,
@@ -54,6 +55,9 @@ export default function DriverPanel() {
   const [offlineQueue, setOfflineQueue] = useState<OfflineValidation[]>(loadOfflineQueue);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<OfflineSyncResult | null>(null);
+  const [occupancyInputs, setOccupancyInputs] = useState<Record<string, string>>({});
+  const [occupancyBusyId, setOccupancyBusyId] = useState<string | null>(null);
+  const [occupancyNotice, setOccupancyNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -174,6 +178,28 @@ export default function DriverPanel() {
     setNotice('Browser GPS is active. Keep this tab open while the trip runs.');
   }
 
+  async function handleReportOccupancy(trip: DriverTrip) {
+    const raw = occupancyInputs[trip.id] ?? '';
+    const count = Number(raw);
+    if (raw.trim() === '' || !Number.isInteger(count) || count < 0) {
+      setError('Enter a passenger count of zero or more before reporting occupancy');
+      return;
+    }
+    setOccupancyBusyId(trip.id);
+    setError(null);
+    setOccupancyNotice(null);
+    try {
+      const occupancy = await reportTripOccupancy(trip.id, count);
+      setOccupancyNotice(
+        `Occupancy for ${trip.routeCode ?? trip.id.slice(0, 8)}: ${occupancy.predictedPassengers}/${occupancy.capacity} (${occupancy.level})`,
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not report occupancy');
+    } finally {
+      setOccupancyBusyId(null);
+    }
+  }
+
   async function handleVerify() {
     if (!verifyTripId) {
       setError('Choose a trip before verifying a ticket');
@@ -257,6 +283,7 @@ export default function DriverPanel() {
 
       {error && <div className="notice notice-error inline">{error}</div>}
       {notice && <div className="notice notice-success inline">{notice}</div>}
+      {occupancyNotice && <div className="notice notice-success inline">{occupancyNotice}</div>}
       {trackingError && <div className="notice notice-error inline">{trackingError}</div>}
 
       {trackingTripId && (
@@ -330,6 +357,27 @@ export default function DriverPanel() {
                   >
                     Complete trip
                   </button>
+                  <span className="occupancy-report">
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      placeholder="Passengers"
+                      value={occupancyInputs[trip.id] ?? ''}
+                      onChange={(event) => setOccupancyInputs((current) => ({
+                        ...current,
+                        [trip.id]: event.target.value,
+                      }))}
+                    />
+                    <button
+                      type="button"
+                      className="secondary-button small"
+                      disabled={occupancyBusyId === trip.id}
+                      onClick={() => void handleReportOccupancy(trip)}
+                    >
+                      {occupancyBusyId === trip.id ? 'Saving' : 'Report occupancy'}
+                    </button>
+                  </span>
                 </>
               )}
             </div>

@@ -131,3 +131,23 @@
 - `DisruptionServiceTest` verifies that creating a trip disruption notifies both a confirmed passenger and the assigned driver and records an audit event.
 - `PaymentFlowIT` is defined against a real PostGIS Testcontainer: sandbox checkout confirms a booking, repeated confirmation is idempotent, refunds cancel the booking, and signed webhooks settle payments while bad signatures return `400`.
 - Verified locally: `./mvnw verify` (including the new payment and disruption tests), `npm run typecheck`, `npm run lint` and `npm run build` pass. The Testcontainers suites remain compile-verified because Docker is unavailable in this environment.
+
+## Phase 8 deliverables
+
+- Multi-bus journey graph that plans direct and single-transfer journeys across operators, honouring minimum and maximum transfer windows and ranking options by arrival time.
+- Passenger journey planner exposing origin, destination, date and transfer limit with per-leg route, operator, bus, fare, seats and estimated departure/arrival times.
+- Occupancy prediction that blends fresh driver passenger reports, confirmed bookings and historical same-route occupancies, caps at seat capacity and reports basis, sample size and confidence level.
+- Driver occupancy reporting and passenger-facing occupancy lookup for a trip.
+- Scheduled fleet anomaly detection over live GPS: consecutive off-route fixes raise a `DEVIATION` alert and sustained low-speed fixes within a radius raise a `STOPPAGE` alert; alerts fan out to the operator and driver and auto-resolve when cleared.
+- Operator alert inbox with status filtering, resolve action and passenger trip-alert lookup.
+- Trip feedback: passengers with a confirmed booking rate a trip once; operators list feedback and see average rating and rating distribution.
+- Lost and found: passengers report items linked to a trip or stop, close their own reports; operators list trip-linked reports and mark them `FOUND`, `CLAIMED` or `CLOSED`.
+- Operator analytics summary and per-route breakdown covering trips, bookings, passengers, gross/refunded/net revenue, average rating, average occupancy and on-time rate.
+- Flyway `V3` migration for `trip_alert` with open-alert uniqueness, plus the occupancy record repository and cross-trip bulk lookups used by analytics.
+- Frontend journey planner with load and alert inspection, passenger feedback and lost-and-found panel, operator insights tabs, and driver occupancy reporting.
+
+## Phase 8 verification evidence
+
+- `OccupancyServiceTest` covers fresh observed counts, historical blending and capacity capping; `TripAnomalyDetectorTest` covers deviation and stoppage detection; `JourneyGraphTest` covers direct journeys, transfers, invalid connection windows and ordering.
+- `FeedbackServiceTest` verifies confirmed-booking gating, duplicate prevention, bus derivation and operator rating summaries; `LostItemServiceTest` verifies reporting, passenger closure and operator-scoped status transitions.
+- Verified locally: `./mvnw verify`, `npm run typecheck`, `npm run lint` and `npm run build` pass. The Testcontainers suites remain compile-verified because Docker is unavailable in this environment.

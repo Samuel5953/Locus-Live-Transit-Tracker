@@ -4,7 +4,10 @@ import AuthPanel from './AuthPanel';
 import DriverPanel from './DriverPanel';
 import FleetPanel from './FleetPanel';
 import NotificationPanel from './NotificationPanel';
+import OperatorInsightsPanel from './OperatorInsightsPanel';
+import PassengerEngagementPanel from './PassengerEngagementPanel';
 import PassengerPanel from './PassengerPanel';
+import PlannerPanel from './PlannerPanel';
 import TrackingPanel from './TrackingPanel';
 import {
   clearTokens,
@@ -156,13 +159,14 @@ export default function App() {
       <main>
         <section className="hero">
           <div>
-            <p className="eyebrow">Phase 7 · payments, notifications and disruptions</p>
+            <p className="eyebrow">Phase 8 · journey planning, analytics and feedback</p>
             <h1>One view of the platform.</h1>
             <p className="lede">
               This dashboard reads real responses from the running Spring Boot service. Tokens,
               roles, operator isolation, fleet records, seat inventory, live GPS streams, stop
               search, ETA estimates, seat locks, signed QR tickets, sandbox payments, signed
-              webhooks, reminders and disruption alerts are enforced by the backend, not by the UI.
+              webhooks, reminders, disruptions, multi-bus journeys, occupancy prediction, fleet
+              alerts, feedback and lost-and-found are enforced by the backend, not by the UI.
             </p>
           </div>
           <button className="refresh-button" type="button" onClick={() => void loadPublic()}>
@@ -232,9 +236,20 @@ export default function App() {
               )}
             </div>
 
-            {user.role === 'PASSENGER' && <PassengerPanel />}
+            {user.role === 'PASSENGER' && (
+              <>
+                <PassengerPanel />
+                <PlannerPanel />
+                <PassengerEngagementPanel />
+              </>
+            )}
             {user.role === 'DRIVER' && <DriverPanel />}
-            {user.role === 'OPERATOR' && <FleetPanel />}
+            {user.role === 'OPERATOR' && (
+              <>
+                <FleetPanel />
+                <OperatorInsightsPanel />
+              </>
+            )}
             <TrackingPanel />
           </section>
         )}
@@ -317,9 +332,14 @@ export default function App() {
               <li>Sandbox checkout confirms bookings and signed webhooks settle payments idempotently.</li>
               <li>Passengers receive payment, reminder and disruption notifications in one inbox.</li>
               <li>Operators report disruptions that fan out to affected passengers and drivers.</li>
+              <li>Journey planning connects multiple buses and operators across transfer windows.</li>
+              <li>Occupancy predictions blend live driver reports, bookings and route history.</li>
+              <li>Fleet alerts flag route deviations and unexpected stoppages automatically.</li>
+              <li>Passengers rate confirmed trips and report lost items; operators resolve both.</li>
             </ul>
             <p className="panel-footnote">
-              Journey planning and feedback arrive in the next phase.
+              All eight feature phases are now represented in the console. Phase 9 adds hardening,
+              full test coverage and the deployment profile.
             </p>
           </article>
         </section>

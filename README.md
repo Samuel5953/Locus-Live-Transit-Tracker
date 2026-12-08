@@ -1,6 +1,6 @@
 # Smart Bus Tracking and Transportation Management System
 
-A modular monolithic platform connecting passengers, drivers, bus operators and administrators. Phases 1–6 deliver the buildable backend foundation, the full normalized PostGIS schema, JWT authentication with rotating refresh tokens, RBAC, operator approval, audit logging, operator-scoped fleet and route management, schedule and trip assignment, seat inventory, driver GPS workflows, WebSocket live tracking, stale detection, passenger stop search, route detail with a Leaflet map, distance/speed ETA estimates, pessimistic seat locks, fare-only bookings, Ed25519-signed QR tickets, driver online verification and offline sync, a live React dashboard, Docker Compose infrastructure, API documentation and CI.
+A modular monolithic platform connecting passengers, drivers, bus operators and administrators. Phases 1–8 deliver the buildable backend foundation, the full normalized PostGIS schema, JWT authentication with rotating refresh tokens, RBAC, operator approval, audit logging, operator-scoped fleet and route management, schedule and trip assignment, seat inventory, driver GPS workflows, WebSocket live tracking, stale detection, passenger stop search, route detail with a Leaflet map, distance/speed ETA estimates, pessimistic seat locks, fare-only bookings, Ed25519-signed QR tickets, driver online verification and offline sync, sandbox payments, signed webhooks, notifications, reminders, disruptions, multi-bus journey planning, occupancy prediction, fleet deviation and stoppage alerts, feedback, lost and found, operator analytics, a live React dashboard, Docker Compose infrastructure, API documentation and CI.
 
 ## Phase status
 
@@ -12,8 +12,8 @@ A modular monolithic platform connecting passengers, drivers, bus operators and 
 | 4 | Driver dashboard, GPS tracking | Complete |
 | 5 | Passenger search, maps, ETA | Complete |
 | 6 | Booking, seats, QR tickets | Complete |
-| 7 | Payments, notifications | Planned |
-| 8 | Journey planning, analytics, advanced features | Planned |
+| 7 | Payments, notifications | Complete |
+| 8 | Journey planning, analytics, advanced features | Complete |
 | 9 | Testing, hardening, deployment | Planned |
 
 Full roadmap: [docs/development-roadmap.md](docs/development-roadmap.md).
