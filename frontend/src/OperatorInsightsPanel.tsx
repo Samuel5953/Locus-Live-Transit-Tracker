@@ -128,7 +128,7 @@ export default function OperatorInsightsPanel() {
     <section className="panel operator-insights">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 8 · analytics & operations</p>
+          <p className="eyebrow">Analytics & operations</p>
           <h2>Operator insights</h2>
           <p className="panel-subtitle">
             Revenue, occupancy, ratings, fleet alerts and lost-and-found reports for your routes.

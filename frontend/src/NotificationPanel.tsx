@@ -71,7 +71,7 @@ export default function NotificationPanel() {
     <article className="panel role-panel notification-panel">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 7 · notifications</p>
+          <p className="eyebrow">Inbox</p>
           <h2>Notifications</h2>
           <p className="panel-subtitle">
             Payments, reminders and disruption alerts delivered to this account.

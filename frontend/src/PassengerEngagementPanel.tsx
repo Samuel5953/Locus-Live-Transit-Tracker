@@ -125,7 +125,7 @@ export default function PassengerEngagementPanel() {
     <section className="panel passenger-engagement">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 8 · feedback & lost and found</p>
+          <p className="eyebrow">Feedback & lost and found</p>
           <h2>Rate your trip</h2>
           <p className="panel-subtitle">
             Share feedback on a confirmed booking and report lost items from your journeys.

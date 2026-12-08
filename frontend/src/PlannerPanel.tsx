@@ -162,7 +162,7 @@ export default function PlannerPanel() {
     <section className="panel planner-panel">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 8 · journey planning</p>
+          <p className="eyebrow">Journey planning</p>
           <h2>Multi-bus journey planner</h2>
           <p className="panel-subtitle">
             Connect across operators and transfers. The backend builds a journey graph from

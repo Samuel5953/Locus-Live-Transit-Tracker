@@ -367,7 +367,7 @@ export default function PassengerPanel() {
     <section className="panel passenger-panel">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 5 · passenger search</p>
+          <p className="eyebrow">Trip search</p>
           <h2>Find a bus</h2>
           <p className="panel-subtitle">
             Search scheduled trips by stop, compare scheduled times with live distance and speed

@@ -52,7 +52,7 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
       <div className="auth-card">
         <div className="auth-header">
           <div>
-            <p className="eyebrow">Phase 2 · secure access</p>
+            <p className="eyebrow">Secure access</p>
             <h2>{mode === 'login' ? 'Sign in to your account' : 'Create an account'}</h2>
           </div>
           <div className="mode-switch">

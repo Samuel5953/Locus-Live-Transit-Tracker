@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchLiveTrips, getAccessToken, type LiveTrip } from './api';
+import RouteMap, { type MapVehicle } from './RouteMap';
 
 function formatAge(value: string | null): string {
   if (!value) {
@@ -98,26 +99,19 @@ export default function TrackingPanel() {
     };
   }, [refresh]);
 
-  const mapPoints = useMemo(() => {
-    const located = trips.filter((trip) => trip.latitude !== null && trip.longitude !== null);
-    if (located.length === 0) {
-      return [];
-    }
-    const latitudes = located.map((trip) => trip.latitude as number);
-    const longitudes = located.map((trip) => trip.longitude as number);
-    const minLat = Math.min(...latitudes);
-    const maxLat = Math.max(...latitudes);
-    const minLon = Math.min(...longitudes);
-    const maxLon = Math.max(...longitudes);
-    const latSpan = maxLat - minLat || 0.01;
-    const lonSpan = maxLon - minLon || 0.01;
-
-    return located.map((trip) => ({
-      trip,
-      left: 8 + (((trip.longitude as number) - minLon) / lonSpan) * 84,
-      top: 8 + (1 - (((trip.latitude as number) - minLat) / latSpan)) * 84,
-    }));
-  }, [trips]);
+  const mapVehicles = useMemo<MapVehicle[]>(
+    () =>
+      trips.map((trip) => ({
+        id: trip.tripId,
+        label: trip.routeCode
+          ? `${trip.busRegistration ?? 'Bus'} · ${trip.routeCode}`
+          : (trip.busRegistration ?? 'Bus'),
+        latitude: trip.latitude,
+        longitude: trip.longitude,
+        stale: trip.gpsStatus !== 'LIVE',
+      })),
+    [trips],
+  );
 
   const liveCount = trips.filter((trip) => trip.gpsStatus === 'LIVE').length;
   const staleCount = trips.filter((trip) => trip.gpsStatus === 'STALE').length;
@@ -126,7 +120,7 @@ export default function TrackingPanel() {
     <section className="panel tracking-panel">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Phase 4 · live tracking</p>
+          <p className="eyebrow">Live tracking</p>
           <h2>Live fleet</h2>
           <p className="panel-subtitle">
             {trips.length} active trips · {liveCount} live · {staleCount} stale
@@ -143,22 +137,11 @@ export default function TrackingPanel() {
 
       {error && <div className="notice notice-error inline">{error}</div>}
 
-      <div className="tracking-map" aria-label="Schematic live bus map">
-        {mapPoints.length === 0 ? (
+      <div className="tracking-map-shell">
+        <RouteMap vehicles={mapVehicles} ariaLabel="Live fleet map" />
+        {mapVehicles.length === 0 && (
           <div className="tracking-map-empty">No active GPS positions yet.</div>
-        ) : (
-          mapPoints.map(({ trip, left, top }) => (
-            <div
-              key={trip.tripId}
-              className={`bus-marker ${trip.gpsStatus.toLowerCase()}`}
-              style={{ left: `${left}%`, top: `${top}%` }}
-              title={`${trip.busRegistration ?? 'Bus'} · ${trip.gpsStatus}`}
-            >
-              <span>{trip.busRegistration ?? 'BUS'}</span>
-            </div>
-          ))
         )}
-        <div className="tracking-map-grid" />
       </div>
 
       <div className="tracking-list">
