@@ -14,6 +14,7 @@ import com.smartbus.server.fleet.domain.BusStop;
 import com.smartbus.server.fleet.domain.RouteStop;
 import com.smartbus.server.fleet.infrastructure.BusStopRepository;
 import com.smartbus.server.fleet.infrastructure.RouteStopRepository;
+import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
 import com.smartbus.server.identity.domain.Driver;
 import com.smartbus.server.identity.infrastructure.BusOperatorRepository;
@@ -46,6 +47,7 @@ public class FleetAnomalyService {
     private final TripAlertRepository tripAlertRepository;
     private final NotificationService notificationService;
     private final BusOperatorRepository busOperatorRepository;
+    private final OperatorContextService operatorContextService;
     private final DriverRepository driverRepository;
     private final TripAnomalyDetector detector;
     private final long maxFixAgeSeconds;
@@ -58,6 +60,7 @@ public class FleetAnomalyService {
             TripAlertRepository tripAlertRepository,
             NotificationService notificationService,
             BusOperatorRepository busOperatorRepository,
+            OperatorContextService operatorContextService,
             DriverRepository driverRepository,
             @Value("${analytics.off-route-meters:500}") double offRouteMeters,
             @Value("${analytics.off-route-consecutive-fixes:3}") int offRouteConsecutiveFixes,
@@ -72,6 +75,7 @@ public class FleetAnomalyService {
         this.tripAlertRepository = tripAlertRepository;
         this.notificationService = notificationService;
         this.busOperatorRepository = busOperatorRepository;
+        this.operatorContextService = operatorContextService;
         this.driverRepository = driverRepository;
         this.detector = new TripAnomalyDetector(
                 offRouteMeters, offRouteConsecutiveFixes, stoppageMinutes, stoppageSpeedKmh, stoppageRadiusMeters);
@@ -111,8 +115,7 @@ public class FleetAnomalyService {
 
     @Transactional(readOnly = true)
     public List<TripAlertResponse> listForOperator(UUID userId, String status) {
-        BusOperator operator = busOperatorRepository.findByUserId(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN, "Operator profile not found"));
+        BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         List<TripAlert> alerts = status == null || status.isBlank()
                 ? tripAlertRepository.findAllByOperatorIdOrderByDetectedAtDesc(operator.getId())
                 : tripAlertRepository.findAllByOperatorIdAndStatusOrderByDetectedAtDesc(
@@ -129,8 +132,7 @@ public class FleetAnomalyService {
 
     @Transactional
     public TripAlertResponse resolve(UUID userId, UUID alertId) {
-        BusOperator operator = busOperatorRepository.findByUserId(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN, "Operator profile not found"));
+        BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         TripAlert alert = tripAlertRepository.findByIdAndOperatorId(alertId, operator.getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Alert not found"));
         if (!"RESOLVED".equals(alert.getStatus())) {

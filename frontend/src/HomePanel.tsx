@@ -27,8 +27,10 @@ import {
 interface HomePanelProps {
   user: UserResponse;
   profile: OperatorProfile | UserResponse | null;
+  profileLoading?: boolean;
   unreadCount: number;
   onNavigate: (tabId: string) => void;
+  onRefreshProfile?: () => void;
 }
 
 interface QuickAction {
@@ -80,8 +82,10 @@ function quickActionsForRole(role: UserResponse['role']): QuickAction[] {
 export default function HomePanel({
   user,
   profile,
+  profileLoading = false,
   unreadCount,
   onNavigate,
+  onRefreshProfile,
 }: HomePanelProps) {
   const [loading, setLoading] = useState(true);
   const [liveTrips, setLiveTrips] = useState<LiveTrip[]>([]);
@@ -95,9 +99,16 @@ export default function HomePanel({
   const [pendingOperators, setPendingOperators] = useState<PendingOperator[]>([]);
   const [adminOverview, setAdminOverview] = useState<AdminUsersOverview | null>(null);
 
+  const operatorProfile = user.role === 'OPERATOR' && profile && 'companyName' in profile ? profile : null;
+  const isVerifiedOperator = user.role !== 'OPERATOR' || operatorProfile?.status === 'VERIFIED';
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      if (user.role === 'OPERATOR' && !isVerifiedOperator) {
+        return;
+      }
+
       const livePromise = fetchLiveTrips().catch(() => [] as LiveTrip[]);
 
       if (user.role === 'PASSENGER') {
@@ -142,7 +153,7 @@ export default function HomePanel({
     } finally {
       setLoading(false);
     }
-  }, [user.role]);
+  }, [user.role, isVerifiedOperator]);
 
   useEffect(() => {
     void load();
@@ -159,6 +170,116 @@ export default function HomePanel({
   const activeDisruptions = disruptions.filter((d) => d.active).length;
 
   const actions = quickActionsForRole(user.role);
+
+  if (user.role === 'OPERATOR' && !isVerifiedOperator) {
+    const isDeclined = operatorProfile?.status === 'REJECTED';
+    const statusLabel = profileLoading
+      ? 'Checking status…'
+      : isDeclined
+        ? 'Declined'
+        : 'Pending approval';
+
+    return (
+      <section className="panel home-panel">
+        <div className="panel-title">
+          <div>
+            <p className="eyebrow">Application status · {roleLabels[user.role]}</p>
+            <h2>Welcome, {displayName}</h2>
+            <p className="panel-subtitle">
+              {profileLoading
+                ? 'Checking your operator approval status with Smart Bus.'
+                : isDeclined
+                  ? 'Your bus operator application was reviewed and declined by an administrator.'
+                  : 'Your bus operator application is awaiting administrator review.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="secondary-button small"
+            disabled={profileLoading}
+            onClick={() => {
+              if (onRefreshProfile) {
+                onRefreshProfile();
+              } else {
+                void load();
+              }
+            }}
+          >
+            {profileLoading ? 'Checking…' : 'Refresh status'}
+          </button>
+        </div>
+
+        <article className={`operator-status-card ${isDeclined ? 'is-declined' : 'is-pending'}`}>
+          <div className="operator-status-head">
+            <div>
+              <p className="eyebrow">Request status</p>
+              <h3>
+                {profileLoading
+                  ? 'Loading request details…'
+                  : isDeclined
+                    ? 'Application declined'
+                    : 'Pending admin approval'}
+              </h3>
+            </div>
+            <span className={`chip ${isDeclined ? 'alert-high' : 'alert-medium'}`}>
+              {statusLabel}
+            </span>
+          </div>
+
+          {!profileLoading && operatorProfile && (
+            <>
+              <p className="operator-status-summary">
+                {isDeclined
+                  ? `Your application for ${operatorProfile.companyName} (${operatorProfile.registrationNumber}) was not approved.`
+                  : `Your application for ${operatorProfile.companyName} (${operatorProfile.registrationNumber}) is currently pending review.`}
+              </p>
+
+              {isDeclined && (
+                <div className="notice notice-error inline operator-decline-callout" role="alert">
+                  <div>
+                    <strong>Decline reason</strong>
+                    <span>
+                      {operatorProfile.rejectionReason?.trim()
+                        || 'No specific reason was provided by the administrator.'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <dl className="operator-status-details">
+                <div>
+                  <dt>Company</dt>
+                  <dd>{operatorProfile.companyName}</dd>
+                </div>
+                <div>
+                  <dt>Registration no.</dt>
+                  <dd>{operatorProfile.registrationNumber}</dd>
+                </div>
+                <div>
+                  <dt>Contact account</dt>
+                  <dd>{user.fullName || user.email}</dd>
+                </div>
+                {operatorProfile.createdAt && (
+                  <div>
+                    <dt>Submitted</dt>
+                    <dd>{new Date(operatorProfile.createdAt).toLocaleDateString()}</dd>
+                  </div>
+                )}
+              </dl>
+
+              <div className="notice notice-info inline operator-status-note">
+                <span>
+                  {isDeclined
+                    ? 'Fleet features such as adding buses, routes, drivers, and schedules remain unavailable for declined requests.'
+                    : 'Fleet management features (adding buses, routes, drivers, and schedules) will unlock once an administrator approves your request.'}
+                </span>
+              </div>
+            </>
+          )}
+        </article>
+      </section>
+    );
+  }
 
   return (
     <section className="panel home-panel">

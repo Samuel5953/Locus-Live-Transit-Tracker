@@ -84,6 +84,7 @@ public class TrackingWebSocketHandler extends TextWebSocketHandler {
         }
         if (role == Role.OPERATOR) {
             return busOperatorRepository.findByUserId(userId)
+                    .filter(operator -> "VERIFIED".equals(operator.getStatus()))
                     .map(operator -> operator.getId().equals(update.operatorId()))
                     .orElse(false);
         }

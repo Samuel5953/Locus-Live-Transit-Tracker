@@ -187,7 +187,20 @@ export default function AccountPanel({
             <div className="account-meta-box">
               <span><strong>Company:</strong> {profile.companyName}</span>
               <span><strong>Registration:</strong> {profile.registrationNumber}</span>
-              <span><strong>Status:</strong> {profile.status}</span>
+              <span>
+                <strong>Application status:</strong>{' '}
+                {profile.status === 'VERIFIED'
+                  ? 'Approved'
+                  : profile.status === 'REJECTED'
+                    ? 'Declined'
+                    : 'Pending approval'}
+              </span>
+              {profile.status === 'REJECTED' && (
+                <span>
+                  <strong>Decline reason:</strong>{' '}
+                  {profile.rejectionReason?.trim() || 'No specific reason provided'}
+                </span>
+              )}
             </div>
           )}
 

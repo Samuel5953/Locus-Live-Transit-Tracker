@@ -37,7 +37,7 @@ export default function AuthPanel({ onAuthenticated, promptNote }: AuthPanelProp
         });
         setNotice(
           role === 'OPERATOR'
-            ? 'Account created. Once an administrator approves your company, sign in below.'
+            ? 'Operator account created. Sign in below to check your approval status while an administrator reviews your request.'
             : 'Account created. Sign in below to continue.',
         );
         setPassword('');

@@ -3,6 +3,7 @@ package com.smartbus.server.identity.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartbus.common.domain.Role;
+import com.smartbus.server.identity.api.dto.OperatorDecisionRequest;
 import com.smartbus.server.identity.api.dto.RegisterRequest;
 import com.smartbus.server.identity.domain.AppUser;
 import com.smartbus.server.identity.infrastructure.AppUserRepository;
@@ -150,7 +151,16 @@ class AuthFlowIT {
         String company = "Metro Lines " + UUID.randomUUID();
         String registration = "REG-" + UUID.randomUUID();
         register(operatorEmail, Role.OPERATOR, company, registration).andExpect(status().isCreated());
-        login(operatorEmail, "Passenger123!").andExpect(status().isForbidden());
+
+        JsonNode pendingLogin = data(login(operatorEmail, "Passenger123!"));
+        String pendingAccess = pendingLogin.get("accessToken").asText();
+        mockMvc.perform(get("/api/v1/operator/profile")
+                        .header("Authorization", "Bearer " + pendingAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING"));
+        mockMvc.perform(get("/api/v1/fleet/buses")
+                        .header("Authorization", "Bearer " + pendingAccess))
+                .andExpect(status().isForbidden());
 
         JsonNode adminLogin = data(login(ADMIN_EMAIL, ADMIN_PASSWORD));
         String adminAccess = adminLogin.get("accessToken").asText();
@@ -168,10 +178,44 @@ class AuthFlowIT {
                 .andExpect(jsonPath("$.data.status").value("VERIFIED"));
 
         JsonNode operatorLogin = data(login(operatorEmail, "Passenger123!"));
+        String verifiedAccess = operatorLogin.get("accessToken").asText();
         mockMvc.perform(get("/api/v1/operator/profile")
-                        .header("Authorization", "Bearer " + operatorLogin.get("accessToken").asText()))
+                        .header("Authorization", "Bearer " + verifiedAccess))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.companyName").value(company));
+                .andExpect(jsonPath("$.data.companyName").value(company))
+                .andExpect(jsonPath("$.data.status").value("VERIFIED"));
+        mockMvc.perform(get("/api/v1/fleet/buses")
+                        .header("Authorization", "Bearer " + verifiedAccess))
+                .andExpect(status().isOk());
+
+        String declinedEmail = uniqueEmail("declined-operator");
+        String declinedCompany = "Declined Lines " + UUID.randomUUID();
+        String declinedReg = "REG-" + UUID.randomUUID();
+        register(declinedEmail, Role.OPERATOR, declinedCompany, declinedReg).andExpect(status().isCreated());
+
+        JsonNode pendingAfter = data(mockMvc.perform(get("/api/v1/admin/operators/pending")
+                        .header("Authorization", "Bearer " + adminAccess))
+                .andExpect(status().isOk()));
+        JsonNode declinedOperator = findOperator(pendingAfter, declinedEmail);
+        assertThat(declinedOperator).isNotNull();
+
+        mockMvc.perform(post("/api/v1/admin/operators/{id}/reject", declinedOperator.get("id").asText())
+                        .header("Authorization", "Bearer " + adminAccess)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new OperatorDecisionRequest("Missing commercial transit permit"))))
+                .andExpect(status().isOk());
+
+        JsonNode declinedLogin = data(login(declinedEmail, "Passenger123!"));
+        String declinedAccess = declinedLogin.get("accessToken").asText();
+        mockMvc.perform(get("/api/v1/operator/profile")
+                        .header("Authorization", "Bearer " + declinedAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("REJECTED"))
+                .andExpect(jsonPath("$.data.rejectionReason").value("Missing commercial transit permit"));
+        mockMvc.perform(get("/api/v1/fleet/buses")
+                        .header("Authorization", "Bearer " + declinedAccess))
+                .andExpect(status().isForbidden());
     }
 
     @Test

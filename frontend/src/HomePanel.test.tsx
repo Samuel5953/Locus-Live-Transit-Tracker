@@ -4,9 +4,14 @@ import HomePanel from './HomePanel';
 import {
   fetchAdminUsers,
   fetchBookings,
+  fetchBuses,
   fetchLiveTrips,
+  fetchOperatorDisruptions,
   fetchPendingOperators,
   fetchReminders,
+  fetchRoutes,
+  fetchTrips,
+  type OperatorProfile,
   type UserResponse,
 } from './api';
 
@@ -41,6 +46,16 @@ const adminUser: UserResponse = {
   role: 'ADMIN',
   status: 'ACTIVE',
   emailVerified: true,
+};
+
+const operatorUser: UserResponse = {
+  id: 'op-u1',
+  email: 'fleet@metro.test',
+  fullName: 'Samira Khan',
+  phone: null,
+  role: 'OPERATOR',
+  status: 'INACTIVE',
+  emailVerified: false,
 };
 
 describe('HomePanel', () => {
@@ -128,5 +143,92 @@ describe('HomePanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Users & Fleet/i }));
     expect(onNavigate).toHaveBeenCalledWith('admin-users');
+  });
+
+  it('shows pending operator application status and hides fleet stats', async () => {
+    const onRefreshProfile = vi.fn();
+    const pendingProfile: OperatorProfile = {
+      id: 'op-1',
+      userId: 'op-u1',
+      companyName: 'Metro Transit Co.',
+      registrationNumber: 'REG-2026-001',
+      status: 'PENDING',
+      rejectionReason: null,
+      createdAt: '2026-12-14T10:00:00Z',
+    };
+
+    render(
+      <HomePanel
+        user={operatorUser}
+        profile={pendingProfile}
+        unreadCount={0}
+        onNavigate={vi.fn()}
+        onRefreshProfile={onRefreshProfile}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Pending admin approval' })).toBeInTheDocument();
+    expect(screen.getByText('Pending approval')).toBeInTheDocument();
+    expect(screen.queryByText('Fleet buses')).not.toBeInTheDocument();
+    expect(fetchBuses).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect(onRefreshProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows declined operator application status and decline reason', async () => {
+    const declinedProfile: OperatorProfile = {
+      id: 'op-1',
+      userId: 'op-u1',
+      companyName: 'Metro Transit Co.',
+      registrationNumber: 'REG-2026-001',
+      status: 'REJECTED',
+      rejectionReason: 'Missing commercial transit permit',
+      createdAt: '2026-12-14T10:00:00Z',
+    };
+
+    render(
+      <HomePanel
+        user={{ ...operatorUser, status: 'SUSPENDED' }}
+        profile={declinedProfile}
+        unreadCount={0}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Application declined' })).toBeInTheDocument();
+    expect(screen.getByText('Decline reason')).toBeInTheDocument();
+    expect(screen.getByText('Missing commercial transit permit')).toBeInTheDocument();
+    expect(screen.queryByText('Fleet buses')).not.toBeInTheDocument();
+    expect(fetchBuses).not.toHaveBeenCalled();
+  });
+
+  it('shows full fleet overview and navigation for verified operators', async () => {
+    vi.mocked(fetchBuses).mockResolvedValue([]);
+    vi.mocked(fetchRoutes).mockResolvedValue([]);
+    vi.mocked(fetchTrips).mockResolvedValue([]);
+    vi.mocked(fetchOperatorDisruptions).mockResolvedValue([]);
+
+    const verifiedProfile: OperatorProfile = {
+      id: 'op-1',
+      userId: 'op-u1',
+      companyName: 'Metro Transit Co.',
+      registrationNumber: 'REG-2026-001',
+      status: 'VERIFIED',
+      rejectionReason: null,
+    };
+
+    render(
+      <HomePanel
+        user={{ ...operatorUser, status: 'ACTIVE' }}
+        profile={verifiedProfile}
+        unreadCount={0}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Fleet buses')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Fleet/i })).toBeInTheDocument();
+    expect(fetchBuses).toHaveBeenCalledTimes(1);
   });
 });

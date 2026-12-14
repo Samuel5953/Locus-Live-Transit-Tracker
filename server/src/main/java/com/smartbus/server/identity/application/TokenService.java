@@ -29,6 +29,7 @@ public class TokenService {
     private final JwtTokenProvider jwtTokenProvider;
     private final AuditService auditService;
     private final RefreshTokenRevocationService revocationService;
+    private final AccountAccessService accountAccessService;
     private final Duration refreshTtl;
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -38,12 +39,14 @@ public class TokenService {
             JwtTokenProvider jwtTokenProvider,
             AuditService auditService,
             RefreshTokenRevocationService revocationService,
+            AccountAccessService accountAccessService,
             @Value("${security.jwt.refresh-token-ttl}") Duration refreshTtl) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.appUserRepository = appUserRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.auditService = auditService;
         this.revocationService = revocationService;
+        this.accountAccessService = accountAccessService;
         this.refreshTtl = refreshTtl;
     }
 
@@ -70,7 +73,7 @@ public class TokenService {
         AppUser user = appUserRepository.findById(current.getUserId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED, "Invalid refresh token"));
 
-        if (!"ACTIVE".equals(user.getStatus())) {
+        if (!accountAccessService.canSignIn(user)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Account is not active");
         }
 

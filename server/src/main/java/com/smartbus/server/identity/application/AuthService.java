@@ -36,18 +36,21 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final AuditService auditService;
+    private final AccountAccessService accountAccessService;
 
     public AuthService(
             AppUserRepository appUserRepository,
             BusOperatorRepository busOperatorRepository,
             PasswordEncoder passwordEncoder,
             TokenService tokenService,
-            AuditService auditService) {
+            AuditService auditService,
+            AccountAccessService accountAccessService) {
         this.appUserRepository = appUserRepository;
         this.busOperatorRepository = busOperatorRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.auditService = auditService;
+        this.accountAccessService = accountAccessService;
     }
 
     @Transactional
@@ -127,8 +130,8 @@ public class AuthService {
             throw invalidCredentials();
         }
 
-        if (!"ACTIVE".equals(user.getStatus())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "Account is pending approval or inactive");
+        if (!accountAccessService.canSignIn(user)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Account is inactive or suspended");
         }
 
         user.setFailedLoginAttempts(0);

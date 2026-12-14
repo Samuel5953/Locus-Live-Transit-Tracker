@@ -100,6 +100,7 @@ export default function App() {
   const [user, setUser] = useState<UserResponse | null>(null);
   const [checkingSession, setCheckingSession] = useState(hasTokens());
   const [profile, setProfile] = useState<OperatorProfile | UserResponse | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeTab, setActiveTab] = useState<string>('find-a-bus');
@@ -160,12 +161,13 @@ export default function App() {
       .finally(() => setCheckingSession(false));
   }, [loadPublic]);
 
-  useEffect(() => {
+  const loadUserProfile = useCallback((currentUser: UserResponse | null) => {
     setProfile(null);
     setProfileError(null);
     setUnreadCount(0);
 
-    if (!user) {
+    if (!currentUser) {
+      setProfileLoading(false);
       return;
     }
 
@@ -173,18 +175,47 @@ export default function App() {
       .then((result) => setUnreadCount(result.count))
       .catch(() => setUnreadCount(0));
 
-    const request = user.role === 'OPERATOR'
+    if (currentUser.role !== 'OPERATOR' && currentUser.role !== 'PASSENGER') {
+      setProfileLoading(false);
+      return;
+    }
+
+    setProfileLoading(true);
+    const request = currentUser.role === 'OPERATOR'
       ? fetchOperatorProfile()
-      : user.role === 'PASSENGER'
-        ? fetchPassengerProfile()
-        : Promise.resolve(null);
+      : fetchPassengerProfile();
 
     request
       .then((result) => setProfile(result))
       .catch((caught: unknown) => {
         setProfileError(caught instanceof Error ? caught.message : 'Could not load profile');
-      });
-  }, [user?.id, user?.role]);
+      })
+      .finally(() => setProfileLoading(false));
+  }, []);
+
+  useEffect(() => {
+    loadUserProfile(user);
+  }, [loadUserProfile, user?.id, user?.role]);
+
+  const refreshOperatorStatus = useCallback(async () => {
+    if (!user || user.role !== 'OPERATOR') {
+      return;
+    }
+    setProfileLoading(true);
+    setProfileError(null);
+    try {
+      const [me, operatorProfileData] = await Promise.all([
+        fetchMe(),
+        fetchOperatorProfile(),
+      ]);
+      setUser(me);
+      setProfile(operatorProfileData);
+    } catch (caught: unknown) {
+      setProfileError(caught instanceof Error ? caught.message : 'Could not load operator status');
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [user]);
 
   useEffect(() => {
     if (!authModalOpen) {
@@ -241,6 +272,20 @@ export default function App() {
   const isUp = health?.status === 'UP';
   const statusState: 'up' | 'down' | 'loading' = state === 'loading' ? 'loading' : isUp ? 'up' : 'down';
   const canOpenAccount = Boolean(user && user.role !== 'ADMIN');
+  const operatorProfile = user?.role === 'OPERATOR' && profile && 'companyName' in profile ? profile : null;
+  const isOperatorVerified = user?.role === 'OPERATOR' && operatorProfile?.status === 'VERIFIED';
+
+  useEffect(() => {
+    if (
+      user?.role === 'OPERATOR'
+      && !isOperatorVerified
+      && activeTab !== 'home'
+      && activeTab !== 'account'
+      && activeTab !== 'notifications'
+    ) {
+      setActiveTab('home');
+    }
+  }, [user?.role, isOperatorVerified, activeTab]);
 
   const navItems: NavItem[] = useMemo(() => {
     if (!user) {
@@ -268,13 +313,18 @@ export default function App() {
           { id: 'account', label: 'Account' },
         ];
       case 'OPERATOR':
-        return [
-          { id: 'home', label: 'Home' },
-          { id: 'fleet-management', label: 'Fleet' },
-          { id: 'operator-insights', label: 'Insights' },
-          { id: 'live-fleet', label: 'Live map' },
-          { id: 'account', label: 'Account' },
-        ];
+        return isOperatorVerified
+          ? [
+              { id: 'home', label: 'Home' },
+              { id: 'fleet-management', label: 'Fleet' },
+              { id: 'operator-insights', label: 'Insights' },
+              { id: 'live-fleet', label: 'Live map' },
+              { id: 'account', label: 'Account' },
+            ]
+          : [
+              { id: 'home', label: 'Home' },
+              { id: 'account', label: 'Account' },
+            ];
       case 'ADMIN':
         return [
           { id: 'home', label: 'Home' },
@@ -285,7 +335,7 @@ export default function App() {
           { id: 'system-api', label: 'System' },
         ];
     }
-  }, [user]);
+  }, [user, isOperatorVerified]);
 
   function handleNavSelect(id: string) {
     if (!user) {
@@ -391,11 +441,14 @@ export default function App() {
           </div>
         )}
 
-        {user && profile && 'companyName' in profile && profile.status !== 'VERIFIED' && (
-          <div className="notice notice-info inline">
+        {user && operatorProfile && operatorProfile.status !== 'VERIFIED' && activeTab !== 'home' && (
+          <div className={`notice ${operatorProfile.status === 'REJECTED' ? 'notice-error' : 'notice-info'} inline`}>
             <span>
-              Operator account <strong>{profile.companyName}</strong> ({profile.registrationNumber}) status:{' '}
-              <strong>{profile.status}</strong>
+              Operator application for <strong>{operatorProfile.companyName}</strong> ({operatorProfile.registrationNumber}):{' '}
+              <strong>{operatorProfile.status === 'REJECTED' ? 'Declined' : 'Pending approval'}</strong>
+              {operatorProfile.status === 'REJECTED' && operatorProfile.rejectionReason
+                ? ` — ${operatorProfile.rejectionReason}`
+                : ''}
             </span>
           </div>
         )}
@@ -417,8 +470,10 @@ export default function App() {
               <HomePanel
                 user={user}
                 profile={profile}
+                profileLoading={profileLoading}
                 unreadCount={unreadCount}
                 onNavigate={setActiveTab}
+                onRefreshProfile={user.role === 'OPERATOR' ? () => void refreshOperatorStatus() : undefined}
               />
             </div>
           )}
@@ -457,13 +512,13 @@ export default function App() {
             </div>
           )}
 
-          {user?.role === 'OPERATOR' && activeTab === 'fleet-management' && (
+          {isOperatorVerified && activeTab === 'fleet-management' && (
             <div id="fleet-management">
               <FleetPanel />
             </div>
           )}
 
-          {user?.role === 'OPERATOR' && activeTab === 'operator-insights' && (
+          {isOperatorVerified && activeTab === 'operator-insights' && (
             <div id="operator-insights">
               <OperatorInsightsPanel />
             </div>
@@ -487,7 +542,7 @@ export default function App() {
             </div>
           )}
 
-          {user && activeTab === 'live-fleet' && (
+          {user && (user.role !== 'OPERATOR' || isOperatorVerified) && activeTab === 'live-fleet' && (
             <div id="live-fleet">
               <TrackingPanel />
             </div>

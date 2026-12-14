@@ -1,5 +1,6 @@
 package com.smartbus.server.identity.api.dto;
 
+import java.time.Instant;
 import java.util.UUID;
 
 public record OperatorProfileResponse(
@@ -7,5 +8,9 @@ public record OperatorProfileResponse(
         UUID userId,
         String companyName,
         String registrationNumber,
-        String status) {
+        String status,
+        String rejectionReason,
+        Instant verifiedAt,
+        Instant createdAt,
+        Instant updatedAt) {
 }

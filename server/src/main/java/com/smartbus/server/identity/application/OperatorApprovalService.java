@@ -123,7 +123,11 @@ public class OperatorApprovalService {
                 operator.getUserId(),
                 operator.getCompanyName(),
                 operator.getRegistrationNumber(),
-                operator.getStatus());
+                operator.getStatus(),
+                operator.getRejectionReason(),
+                operator.getVerifiedAt(),
+                operator.getCreatedAt(),
+                operator.getUpdatedAt());
     }
 
     private BusOperator findOperator(UUID operatorId) {

@@ -3,7 +3,9 @@ package com.smartbus.server.identity.application;
 import com.smartbus.common.domain.Role;
 import com.smartbus.common.error.BusinessException;
 import com.smartbus.common.error.ErrorCode;
+import com.smartbus.server.identity.api.dto.AuthResponse;
 import com.smartbus.server.identity.api.dto.ChangePasswordRequest;
+import com.smartbus.server.identity.api.dto.LoginRequest;
 import com.smartbus.server.identity.api.dto.UpdateProfileRequest;
 import com.smartbus.server.identity.api.dto.UserResponse;
 import com.smartbus.server.identity.api.dto.VerifyPasswordRequest;
@@ -34,6 +36,7 @@ class AuthServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private TokenService tokenService;
     @Mock private AuditService auditService;
+    @Mock private AccountAccessService accountAccessService;
 
     @InjectMocks private AuthService authService;
 
@@ -133,6 +136,45 @@ class AuthServiceTest {
         when(appUserRepository.findById(adminId)).thenReturn(Optional.of(admin));
 
         assertThatThrownBy(() -> authService.verifyPassword(adminId, new VerifyPasswordRequest("Correct123!")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.FORBIDDEN));
+    }
+
+    @Test
+    void allowsPendingOperatorSignInAndBlocksDisabledAccounts() {
+        UUID pendingId = UUID.randomUUID();
+        AppUser pendingOperator = buildUser(pendingId, Role.OPERATOR);
+        pendingOperator.setEmail("pending@operator.test");
+        pendingOperator.setStatus("INACTIVE");
+        pendingOperator.setPasswordHash("encoded-pass");
+
+        when(appUserRepository.findByEmailIgnoreCase("pending@operator.test"))
+                .thenReturn(Optional.of(pendingOperator));
+        when(passwordEncoder.matches("Operator123!", "encoded-pass")).thenReturn(true);
+        when(accountAccessService.canSignIn(pendingOperator)).thenReturn(true);
+        when(tokenService.issue(pendingOperator)).thenReturn(
+                new TokenService.TokenPair(pendingId, "access-123", "refresh-123", 900, 3600));
+
+        AuthResponse response = authService.login(
+                new LoginRequest("pending@operator.test", "Operator123!"),
+                "127.0.0.1");
+        assertThat(response.role()).isEqualTo(Role.OPERATOR);
+        assertThat(response.status()).isEqualTo("INACTIVE");
+        assertThat(response.accessToken()).isEqualTo("access-123");
+
+        UUID blockedId = UUID.randomUUID();
+        AppUser blockedPassenger = buildUser(blockedId, Role.PASSENGER);
+        blockedPassenger.setEmail("blocked@example.com");
+        blockedPassenger.setStatus("SUSPENDED");
+        blockedPassenger.setPasswordHash("encoded-pass");
+
+        when(appUserRepository.findByEmailIgnoreCase("blocked@example.com"))
+                .thenReturn(Optional.of(blockedPassenger));
+        when(accountAccessService.canSignIn(blockedPassenger)).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.login(
+                new LoginRequest("blocked@example.com", "Operator123!"),
+                "127.0.0.1"))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.FORBIDDEN));
     }

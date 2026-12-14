@@ -46,6 +46,10 @@ export interface OperatorProfile {
   companyName: string;
   registrationNumber: string;
   status: string;
+  rejectionReason?: string | null;
+  verifiedAt?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface PendingOperator {

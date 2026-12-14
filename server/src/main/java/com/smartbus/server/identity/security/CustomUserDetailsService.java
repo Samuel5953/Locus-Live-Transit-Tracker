@@ -1,5 +1,6 @@
 package com.smartbus.server.identity.security;
 
+import com.smartbus.server.identity.application.AccountAccessService;
 import com.smartbus.server.identity.domain.AppUser;
 import com.smartbus.server.identity.infrastructure.AppUserRepository;
 import java.time.Instant;
@@ -14,9 +15,13 @@ import org.springframework.stereotype.Service;
 public class CustomUserDetailsService implements UserDetailsService {
 
     private final AppUserRepository appUserRepository;
+    private final AccountAccessService accountAccessService;
 
-    public CustomUserDetailsService(AppUserRepository appUserRepository) {
+    public CustomUserDetailsService(
+            AppUserRepository appUserRepository,
+            AccountAccessService accountAccessService) {
         this.appUserRepository = appUserRepository;
+        this.accountAccessService = accountAccessService;
     }
 
     @Override
@@ -37,7 +42,7 @@ public class CustomUserDetailsService implements UserDetailsService {
         return User.withUsername(user.getId().toString())
                 .password(user.getPasswordHash())
                 .authorities(user.getRole().authority())
-                .disabled(!"ACTIVE".equals(user.getStatus()))
+                .disabled(!accountAccessService.canSignIn(user))
                 .accountLocked(locked)
                 .build();
     }
