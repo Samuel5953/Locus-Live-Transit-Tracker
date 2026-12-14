@@ -13,6 +13,7 @@ function renderNavbar(overrides: Partial<Parameters<typeof Navbar>[0]> = {}) {
   const onOpenNotifications = vi.fn();
   const onOpenAccount = vi.fn();
   const onOpenAuth = vi.fn();
+  const onToggleTheme = vi.fn();
   render(
     <Navbar
       items={items}
@@ -21,6 +22,8 @@ function renderNavbar(overrides: Partial<Parameters<typeof Navbar>[0]> = {}) {
       subtitle="Passenger"
       statusLabel="Service offline"
       statusState="up"
+      theme="dark"
+      onToggleTheme={onToggleTheme}
       signedIn
       userLabel="Maya Patel"
       roleLabel="Passenger"
@@ -36,7 +39,7 @@ function renderNavbar(overrides: Partial<Parameters<typeof Navbar>[0]> = {}) {
       {...overrides}
     />,
   );
-  return { onLogout, onSelect, onOpenNotifications, onOpenAccount, onOpenAuth };
+  return { onLogout, onSelect, onOpenNotifications, onOpenAccount, onOpenAuth, onToggleTheme };
 }
 
 describe('Navbar', () => {
@@ -123,6 +126,15 @@ describe('Navbar', () => {
     expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(onOpenAuth).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles between night and day mode', () => {
+    const { onToggleTheme } = renderNavbar({ theme: 'dark' });
+
+    const toggle = screen.getByRole('button', { name: 'Switch to day mode' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+    expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
 
   it('calls onLogout when signing out', () => {

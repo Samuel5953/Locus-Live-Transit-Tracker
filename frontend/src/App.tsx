@@ -32,6 +32,17 @@ import {
 import { moduleDetails } from './modules';
 
 type LoadState = 'loading' | 'ready' | 'error';
+type ThemeMode = 'dark' | 'light';
+
+const THEME_KEY = 'smartbus.theme';
+
+function readInitialTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 const endpoints: Array<{ label: string; path: string; hint: string }> = [
   { label: 'Swagger UI', path: '/swagger-ui/index.html', hint: 'Interactive API console' },
@@ -100,6 +111,20 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<string>('find-a-bus');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authPromptNote, setAuthPromptNote] = useState<string | null>(null);
+  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#050911' : '#e6ecf4');
+    }
+  }, [theme]);
 
   const loadPublic = useCallback(async () => {
     setState('loading');
@@ -287,6 +312,8 @@ export default function App() {
         subtitle={user ? `${roleLabels[user.role]} portal` : 'Live transit & booking'}
         statusLabel={state === 'loading' ? 'Connecting…' : 'Service offline'}
         statusState={statusState}
+        theme={theme}
+        onToggleTheme={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
         signedIn={Boolean(user)}
         userLabel={displayName}
         roleLabel={user ? roleLabels[user.role] : undefined}

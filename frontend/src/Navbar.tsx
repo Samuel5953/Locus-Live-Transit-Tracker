@@ -12,6 +12,8 @@ interface NavbarProps {
   subtitle: string;
   statusLabel: string;
   statusState: 'up' | 'down' | 'loading';
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
   signedIn: boolean;
   userLabel?: string;
   roleLabel?: string;
@@ -45,6 +47,8 @@ export default function Navbar({
   subtitle,
   statusLabel,
   statusState,
+  theme,
+  onToggleTheme,
   signedIn,
   userLabel,
   roleLabel,
@@ -166,6 +170,36 @@ export default function Navbar({
               <span className="status-text">{statusLabel}</span>
             </div>
           )}
+
+          <button
+            type="button"
+            className="icon-button theme-toggle"
+            aria-label={theme === 'dark' ? 'Switch to day mode' : 'Switch to night mode'}
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Day mode' : 'Night mode'}
+            onClick={onToggleTheme}
+          >
+            {theme === 'dark' ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="1.9" />
+                <path
+                  d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+          </button>
 
           {signedIn && onOpenNotifications && (
             <button
@@ -321,6 +355,16 @@ export default function Navbar({
               <span>Sign in / Register</span>
             </button>
           )}
+          <button
+            type="button"
+            className="nav-menu-item"
+            onClick={() => {
+              onToggleTheme();
+              setMenuOpen(false);
+            }}
+          >
+            <span>{theme === 'dark' ? 'Switch to day mode' : 'Switch to night mode'}</span>
+          </button>
         </nav>
       )}
     </header>
