@@ -76,7 +76,15 @@ function formatMoney(amount: number | null, currency: string | null): string {
   return `${amount.toFixed(2)} ${currency ?? ''}`.trim();
 }
 
-export default function PassengerPanel() {
+interface PassengerPanelProps {
+  signedIn?: boolean;
+  onRequireAuth?: (reason: string) => void;
+}
+
+export default function PassengerPanel({
+  signedIn = true,
+  onRequireAuth,
+}: PassengerPanelProps) {
   const [stops, setStops] = useState<StopSummary[]>([]);
   const [originId, setOriginId] = useState('');
   const [destinationId, setDestinationId] = useState('');
@@ -118,19 +126,26 @@ export default function PassengerPanel() {
     try {
       const [activeDisruptions, activeReminders] = await Promise.all([
         fetchActiveDisruptions(),
-        fetchReminders(),
+        signedIn ? fetchReminders() : Promise.resolve([] as Reminder[]),
       ]);
       setDisruptions(activeDisruptions);
       setReminders(activeReminders);
     } catch {
       // Notifications are optional; keep the search experience usable.
     }
-  }, []);
+  }, [signedIn]);
 
   useEffect(() => {
     void loadStops();
+  }, [loadStops]);
+
+  useEffect(() => {
     void loadExtras();
-  }, [loadStops, loadExtras]);
+    if (!signedIn) {
+      setReminders([]);
+      setBooking(null);
+    }
+  }, [loadExtras, signedIn]);
 
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -230,6 +245,10 @@ export default function PassengerPanel() {
       setError(`Select ${passengerCount} seat${passengerCount === 1 ? '' : 's'} before booking`);
       return;
     }
+    if (!signedIn) {
+      onRequireAuth?.('Sign in or create an account to reserve your seats and get your QR boarding pass.');
+      return;
+    }
 
     setBookingBusy(true);
     setError(null);
@@ -279,6 +298,10 @@ export default function PassengerPanel() {
 
   async function handleCreateReminder() {
     if (!activeResult) {
+      return;
+    }
+    if (!signedIn) {
+      onRequireAuth?.('Sign in to save arrival reminders for this trip.');
       return;
     }
     setReminderBusy(true);

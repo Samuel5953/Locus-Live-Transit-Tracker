@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -85,6 +86,14 @@ public class SecurityConfig {
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
                                 "/api/v1/payments/webhook/**"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/passenger/stops",
+                                "/api/v1/passenger/search",
+                                "/api/v1/passenger/routes/**",
+                                "/api/v1/passenger/trips/*/eta",
+                                "/api/v1/passenger/trips/*/seats",
+                                "/api/v1/passenger/disruptions"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

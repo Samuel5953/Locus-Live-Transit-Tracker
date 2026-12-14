@@ -15,6 +15,10 @@ interface NavbarProps {
   signedIn: boolean;
   userLabel?: string;
   roleLabel?: string;
+  canOpenAccount?: boolean;
+  accountActive?: boolean;
+  onOpenAccount?: () => void;
+  onOpenAuth?: () => void;
   unreadCount?: number;
   notificationsActive?: boolean;
   onOpenNotifications?: () => void;
@@ -44,6 +48,10 @@ export default function Navbar({
   signedIn,
   userLabel,
   roleLabel,
+  canOpenAccount = false,
+  accountActive = false,
+  onOpenAccount,
+  onOpenAuth,
   unreadCount = 0,
   notificationsActive = false,
   onOpenNotifications,
@@ -56,7 +64,7 @@ export default function Navbar({
 
   useEffect(() => {
     setMenuOpen(false);
-  }, [signedIn, activeId, notificationsActive]);
+  }, [signedIn, activeId, notificationsActive, accountActive]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -93,6 +101,18 @@ export default function Navbar({
     const target = document.getElementById(id);
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  const userBadgeContent = (
+    <>
+      <span className="user-avatar" aria-hidden="true">
+        {getInitials(userLabel)}
+      </span>
+      <div className="nav-user-meta">
+        <strong>{userLabel ?? 'Account'}</strong>
+        {roleLabel && <span>{roleLabel}</span>}
+      </div>
+    </>
+  );
 
   return (
     <header className="topbar" ref={headerRef}>
@@ -180,25 +200,39 @@ export default function Navbar({
 
           {signedIn ? (
             <div className="nav-user">
-              <div className="user-chip">
-                <span className="user-avatar" aria-hidden="true">
-                  {getInitials(userLabel)}
-                </span>
-                <div className="nav-user-meta">
-                  <strong>{userLabel ?? 'Account'}</strong>
-                  {roleLabel && <span>{roleLabel}</span>}
-                </div>
-              </div>
+              {canOpenAccount && onOpenAccount ? (
+                <button
+                  type="button"
+                  className={`user-chip user-chip-button ${accountActive ? 'active' : ''}`}
+                  aria-label="Account settings"
+                  aria-current={accountActive ? 'page' : undefined}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenAccount();
+                  }}
+                >
+                  {userBadgeContent}
+                </button>
+              ) : (
+                <div className="user-chip">{userBadgeContent}</div>
+              )}
               <button type="button" className="secondary-button small" onClick={onLogout}>
                 Sign out
               </button>
             </div>
           ) : (
-            checkingSession && (
-              <span className="status-pill session-pill" aria-live="polite">
-                Restoring session…
-              </span>
-            )
+            <div className="nav-guest-actions">
+              {checkingSession && (
+                <span className="status-pill session-pill" aria-live="polite">
+                  Restoring session…
+                </span>
+              )}
+              {onOpenAuth && (
+                <button type="button" className="primary-button small" onClick={onOpenAuth}>
+                  Sign in
+                </button>
+              )}
+            </div>
           )}
 
           <button
@@ -221,15 +255,7 @@ export default function Navbar({
         <nav id="primary-menu" className="nav-menu" aria-label="Primary menu">
           {signedIn && (
             <div className="nav-menu-user">
-              <div className="user-chip">
-                <span className="user-avatar" aria-hidden="true">
-                  {getInitials(userLabel)}
-                </span>
-                <div>
-                  <strong>{userLabel ?? 'Account'}</strong>
-                  {roleLabel && <span>{roleLabel}</span>}
-                </div>
-              </div>
+              <div className="user-chip">{userBadgeContent}</div>
               <button
                 type="button"
                 className="secondary-button small"
@@ -268,6 +294,31 @@ export default function Navbar({
             >
               <span>Notifications</span>
               {unreadCount > 0 && <span className="nav-badge">{unreadCount}</span>}
+            </button>
+          )}
+          {signedIn && canOpenAccount && onOpenAccount && (
+            <button
+              type="button"
+              className={`nav-menu-item ${accountActive ? 'active' : ''}`}
+              aria-current={accountActive ? 'page' : undefined}
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenAccount();
+              }}
+            >
+              <span>Account settings</span>
+            </button>
+          )}
+          {!signedIn && onOpenAuth && (
+            <button
+              type="button"
+              className="nav-menu-item active"
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenAuth();
+              }}
+            >
+              <span>Sign in / Register</span>
             </button>
           )}
         </nav>

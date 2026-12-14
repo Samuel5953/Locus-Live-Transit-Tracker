@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react';
+import PasswordField from './PasswordField';
 import { login, registerUser, type AuthResponse, type Role } from './api';
 
 interface AuthPanelProps {
   onAuthenticated: (auth: AuthResponse) => void;
+  promptNote?: string | null;
 }
 
-export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
+export default function AuthPanel({ onAuthenticated, promptNote }: AuthPanelProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -80,6 +82,12 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
         </div>
       </div>
 
+      {promptNote && (
+        <div className="notice notice-info inline auth-prompt-note">
+          <span>{promptNote}</span>
+        </div>
+      )}
+
       <form onSubmit={submit} className="auth-form">
         {mode === 'register' && (
           <>
@@ -140,18 +148,17 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
             autoComplete="email"
           />
         </label>
-        <label className="auth-field-full">
-          Password
-          <input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Minimum 10 characters"
-            required
-            minLength={10}
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-          />
-        </label>
+
+        <PasswordField
+          label="Password"
+          className="auth-field-full"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder="Minimum 10 characters"
+          required
+          minLength={10}
+          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+        />
 
         <button className="primary-button auth-submit" type="submit" disabled={busy}>
           {busy ? 'Signing in…' : mode === 'login' ? 'Sign in' : 'Create account'}

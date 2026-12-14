@@ -11,6 +11,8 @@ function renderNavbar(overrides: Partial<Parameters<typeof Navbar>[0]> = {}) {
   const onLogout = vi.fn();
   const onSelect = vi.fn();
   const onOpenNotifications = vi.fn();
+  const onOpenAccount = vi.fn();
+  const onOpenAuth = vi.fn();
   render(
     <Navbar
       items={items}
@@ -22,6 +24,10 @@ function renderNavbar(overrides: Partial<Parameters<typeof Navbar>[0]> = {}) {
       signedIn
       userLabel="Maya Patel"
       roleLabel="Passenger"
+      canOpenAccount
+      accountActive={false}
+      onOpenAccount={onOpenAccount}
+      onOpenAuth={onOpenAuth}
       unreadCount={3}
       notificationsActive={false}
       onOpenNotifications={onOpenNotifications}
@@ -30,7 +36,7 @@ function renderNavbar(overrides: Partial<Parameters<typeof Navbar>[0]> = {}) {
       {...overrides}
     />,
   );
-  return { onLogout, onSelect, onOpenNotifications };
+  return { onLogout, onSelect, onOpenNotifications, onOpenAccount, onOpenAuth };
 }
 
 describe('Navbar', () => {
@@ -39,8 +45,8 @@ describe('Navbar', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders navigation items, active state, user initials and notification bell', () => {
-    const { onSelect, onOpenNotifications } = renderNavbar();
+  it('renders navigation items, active state, user chip and notification bell', () => {
+    const { onSelect, onOpenNotifications, onOpenAccount } = renderNavbar();
 
     const primary = screen.getByRole('navigation', { name: 'Primary' });
     const bookButton = within(primary).getByRole('button', { name: 'Find & book' });
@@ -52,11 +58,18 @@ describe('Navbar', () => {
     expect(onSelect).toHaveBeenCalledWith('live-fleet');
 
     expect(screen.getByText('MP')).toBeInTheDocument();
-    expect(screen.getByText('Maya Patel')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Account settings' }));
+    expect(onOpenAccount).toHaveBeenCalledTimes(1);
 
     const bell = screen.getByRole('button', { name: 'Notifications (3 unread)' });
     fireEvent.click(bell);
     expect(onOpenNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides account settings button when canOpenAccount is false', () => {
+    renderNavbar({ canOpenAccount: false, roleLabel: 'Administrator' });
+
+    expect(screen.queryByRole('button', { name: 'Account settings' })).not.toBeInTheDocument();
   });
 
   it('hides status pill when service is up and shows it when offline', () => {
@@ -95,19 +108,21 @@ describe('Navbar', () => {
     expect(screen.queryByRole('navigation', { name: 'Primary menu' })).not.toBeInTheDocument();
   });
 
-  it('omits sign-out and notification bell for signed-out visitors', () => {
-    renderNavbar({
+  it('shows Sign in action for signed-out visitors', () => {
+    const { onOpenAuth } = renderNavbar({
       signedIn: false,
       checkingSession: false,
       userLabel: undefined,
       roleLabel: undefined,
+      canOpenAccount: false,
+      onOpenAccount: undefined,
       onOpenNotifications: undefined,
     });
 
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
-    expect(screen.getByRole('navigation', { name: 'Primary menu' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(onOpenAuth).toHaveBeenCalledTimes(1);
   });
 
   it('calls onLogout when signing out', () => {

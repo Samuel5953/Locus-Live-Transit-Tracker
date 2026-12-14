@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/passenger")
-@PreAuthorize("isAuthenticated()")
 public class PassengerBookingController {
 
     private final BookingService bookingService;
@@ -33,6 +32,7 @@ public class PassengerBookingController {
     }
 
     @PostMapping("/bookings")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<BookingResponse>> create(
             @AuthenticationPrincipal UserDetails principal,
             @Valid @RequestBody BookingRequest request) {
@@ -41,11 +41,13 @@ public class PassengerBookingController {
     }
 
     @GetMapping("/bookings")
+    @PreAuthorize("isAuthenticated()")
     public ApiResponse<List<BookingResponse>> list(@AuthenticationPrincipal UserDetails principal) {
         return ApiResponse.ok(bookingService.list(userId(principal)));
     }
 
     @GetMapping("/bookings/{bookingId}")
+    @PreAuthorize("isAuthenticated()")
     public ApiResponse<BookingResponse> get(
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID bookingId) {
@@ -53,6 +55,7 @@ public class PassengerBookingController {
     }
 
     @PostMapping("/bookings/{bookingId}/confirm")
+    @PreAuthorize("isAuthenticated()")
     public ApiResponse<BookingResponse> confirm(
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID bookingId) {
@@ -60,6 +63,7 @@ public class PassengerBookingController {
     }
 
     @PostMapping("/bookings/{bookingId}/cancel")
+    @PreAuthorize("isAuthenticated()")
     public ApiResponse<BookingResponse> cancel(
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID bookingId,

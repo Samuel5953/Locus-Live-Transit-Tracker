@@ -4,9 +4,11 @@ import com.smartbus.common.domain.Role;
 import com.smartbus.common.error.BusinessException;
 import com.smartbus.common.error.ErrorCode;
 import com.smartbus.server.identity.api.dto.AuthResponse;
+import com.smartbus.server.identity.api.dto.ChangePasswordRequest;
 import com.smartbus.server.identity.api.dto.LoginRequest;
 import com.smartbus.server.identity.api.dto.RefreshRequest;
 import com.smartbus.server.identity.api.dto.RegisterRequest;
+import com.smartbus.server.identity.api.dto.UpdateProfileRequest;
 import com.smartbus.server.identity.api.dto.UserResponse;
 import com.smartbus.server.identity.application.TokenService.TokenPair;
 import com.smartbus.server.identity.domain.AppUser;
@@ -159,6 +161,70 @@ public class AuthService {
         return toUserResponse(user);
     }
 
+    @Transactional
+    public UserResponse updateProfile(UUID userId, UpdateProfileRequest request, String ipAddress) {
+        AppUser user = appUserRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED, "User not found"));
+        if (user.getRole() == Role.ADMIN) {
+            throw new BusinessException(
+                    ErrorCode.FORBIDDEN,
+                    "Administrator accounts cannot be modified from the user account page");
+        }
+
+        String trimmedName = request.fullName().trim();
+        String trimmedPhone = request.phone() == null || request.phone().isBlank()
+                ? null
+                : request.phone().trim();
+
+        user.setFullName(trimmedName);
+        user.setPhone(trimmedPhone);
+        user.setUpdatedAt(Instant.now());
+        AppUser saved = appUserRepository.saveAndFlush(user);
+
+        auditService.record(
+                saved.getId(),
+                "PROFILE_UPDATED",
+                "APP_USER",
+                saved.getId(),
+                Map.of(),
+                ipAddress);
+
+        return toUserResponse(saved);
+    }
+
+    @Transactional
+    public void changePassword(UUID userId, ChangePasswordRequest request, String ipAddress) {
+        AppUser user = appUserRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED, "User not found"));
+        if (user.getRole() == Role.ADMIN) {
+            throw new BusinessException(
+                    ErrorCode.FORBIDDEN,
+                    "Administrator passwords cannot be changed from the user account page");
+        }
+
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Current password is incorrect");
+        }
+
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "New password must be different from your current password");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setUpdatedAt(Instant.now());
+        appUserRepository.saveAndFlush(user);
+
+        auditService.record(
+                user.getId(),
+                "PASSWORD_CHANGED",
+                "APP_USER",
+                user.getId(),
+                Map.of(),
+                ipAddress);
+    }
+
     private BusinessException invalidCredentials() {
         return new BusinessException(ErrorCode.UNAUTHENTICATED, "Invalid email or password");
     }
@@ -172,6 +238,7 @@ public class AuthService {
                 user.getId(),
                 user.getEmail(),
                 user.getFullName(),
+                user.getPhone(),
                 user.getRole(),
                 user.getStatus(),
                 user.isEmailVerified());

@@ -22,6 +22,7 @@ export interface UserResponse {
   id: string;
   email: string;
   fullName: string;
+  phone?: string | null;
   role: Role;
   status: string;
   emailVerified: boolean;
@@ -221,6 +222,30 @@ export async function logoutUser(): Promise<void> {
 
 export function fetchMe(): Promise<UserResponse> {
   return envelope(request<ApiEnvelope<UserResponse>>('/api/v1/auth/me'));
+}
+
+export interface UpdateProfilePayload {
+  fullName: string;
+  phone?: string;
+}
+
+export function updateMyProfile(payload: UpdateProfilePayload): Promise<UserResponse> {
+  return envelope(request<ApiEnvelope<UserResponse>>('/api/v1/auth/me', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  }));
+}
+
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export function changeMyPassword(payload: ChangePasswordPayload): Promise<void> {
+  return envelope(request<ApiEnvelope<void>>('/api/v1/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }));
 }
 
 export function fetchOperatorProfile(): Promise<OperatorProfile> {

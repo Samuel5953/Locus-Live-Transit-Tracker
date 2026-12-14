@@ -1,0 +1,124 @@
+package com.smartbus.server.identity.application;
+
+import com.smartbus.common.domain.Role;
+import com.smartbus.common.error.BusinessException;
+import com.smartbus.common.error.ErrorCode;
+import com.smartbus.server.identity.api.dto.ChangePasswordRequest;
+import com.smartbus.server.identity.api.dto.UpdateProfileRequest;
+import com.smartbus.server.identity.api.dto.UserResponse;
+import com.smartbus.server.identity.domain.AppUser;
+import com.smartbus.server.identity.infrastructure.AppUserRepository;
+import com.smartbus.server.identity.infrastructure.BusOperatorRepository;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AuthServiceTest {
+
+    @Mock private AppUserRepository appUserRepository;
+    @Mock private BusOperatorRepository busOperatorRepository;
+    @Mock private PasswordEncoder passwordEncoder;
+    @Mock private TokenService tokenService;
+    @Mock private AuditService auditService;
+
+    @InjectMocks private AuthService authService;
+
+    @Test
+    void updatesProfileForNonAdminUser() {
+        UUID userId = UUID.randomUUID();
+        AppUser user = buildUser(userId, Role.PASSENGER);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.saveAndFlush(any(AppUser.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponse updated = authService.updateProfile(
+                userId,
+                new UpdateProfileRequest("  Maya Patel  ", " +1 555 0100 "),
+                "127.0.0.1");
+
+        assertThat(updated.fullName()).isEqualTo("Maya Patel");
+        assertThat(updated.phone()).isEqualTo("+1 555 0100");
+    }
+
+    @Test
+    void rejectsAdminProfileUpdateAndPasswordChange() {
+        UUID adminId = UUID.randomUUID();
+        AppUser admin = buildUser(adminId, Role.ADMIN);
+        when(appUserRepository.findById(adminId)).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> authService.updateProfile(
+                adminId,
+                new UpdateProfileRequest("Admin Name", null),
+                "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.FORBIDDEN));
+
+        assertThatThrownBy(() -> authService.changePassword(
+                adminId,
+                new ChangePasswordRequest("old-password-123", "new-password-456"),
+                "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.FORBIDDEN));
+
+        verify(appUserRepository, never()).saveAndFlush(any(AppUser.class));
+    }
+
+    @Test
+    void changesPasswordWhenCurrentPasswordMatches() {
+        UUID userId = UUID.randomUUID();
+        AppUser user = buildUser(userId, Role.PASSENGER);
+        user.setPasswordHash("encoded-old");
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("OldPassword123!", "encoded-old")).thenReturn(true);
+        when(passwordEncoder.matches("NewPassword456!", "encoded-old")).thenReturn(false);
+        when(passwordEncoder.encode("NewPassword456!")).thenReturn("encoded-new");
+
+        authService.changePassword(
+                userId,
+                new ChangePasswordRequest("OldPassword123!", "NewPassword456!"),
+                "127.0.0.1");
+
+        assertThat(user.getPasswordHash()).isEqualTo("encoded-new");
+        verify(appUserRepository).saveAndFlush(user);
+    }
+
+    @Test
+    void rejectsPasswordChangeWhenCurrentPasswordIsWrong() {
+        UUID userId = UUID.randomUUID();
+        AppUser user = buildUser(userId, Role.DRIVER);
+        user.setPasswordHash("encoded-old");
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("wrong-pass", "encoded-old")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.changePassword(
+                userId,
+                new ChangePasswordRequest("wrong-pass", "NewPassword456!"),
+                "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+
+        verify(appUserRepository, never()).saveAndFlush(any(AppUser.class));
+    }
+
+    private AppUser buildUser(UUID id, Role role) {
+        AppUser user = new AppUser();
+        user.setId(id);
+        user.setEmail("user@example.com");
+        user.setFullName("Initial User");
+        user.setRole(role);
+        user.setStatus("ACTIVE");
+        return user;
+    }
+}
