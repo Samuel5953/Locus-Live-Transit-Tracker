@@ -3,6 +3,7 @@ import AdminPanel from './AdminPanel';
 import AuthPanel from './AuthPanel';
 import DriverPanel from './DriverPanel';
 import FleetPanel from './FleetPanel';
+import Navbar, { type NavItem } from './Navbar';
 import NotificationPanel from './NotificationPanel';
 import OperatorInsightsPanel from './OperatorInsightsPanel';
 import PassengerEngagementPanel from './PassengerEngagementPanel';
@@ -145,7 +146,7 @@ export default function App() {
   }
 
   const isUp = health?.status === 'UP';
-  const quickNavItems = user
+  const navItems: NavItem[] = user
     ? [
         { id: 'session', label: 'Overview' },
         { id: 'notifications', label: 'Notifications' },
@@ -165,38 +166,29 @@ export default function App() {
             ]
           : []),
         { id: 'live-fleet', label: 'Live fleet' },
+        { id: 'platform-services', label: 'Platform' },
       ]
-    : [];
+    : [
+        { id: 'sign-in', label: 'Sign in' },
+        { id: 'platform-services', label: 'Platform' },
+        { id: 'api', label: 'API' },
+      ];
 
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <span className="brand-mark">SB</span>
-            <div>
-              <strong>Smart Bus</strong>
-              <span>Operations console</span>
-            </div>
-          </div>
-          <div className="header-status">
-            <div className={`status-pill ${isUp ? 'up' : 'down'}`} aria-live="polite">
-              <span className="status-dot" />
-              {state === 'loading' ? 'Connecting' : isUp ? 'Backend online' : 'Backend offline'}
-            </div>
-            {user ? (
-              <button type="button" className="secondary-button" onClick={() => void handleLogout()}>
-                Sign out
-              </button>
-            ) : (
-              <span className="status-pill">{checkingSession ? 'Checking session' : 'Not signed in'}</span>
-            )}
-          </div>
-        </div>
-      </header>
+      <Navbar
+        items={navItems}
+        statusLabel={
+          state === 'loading' ? 'Connecting' : isUp ? 'Backend online' : 'Backend offline'
+        }
+        statusUp={isUp}
+        signedIn={Boolean(user)}
+        checkingSession={checkingSession}
+        onLogout={() => void handleLogout()}
+      />
 
       <main id="main-content">
         <section className="hero">
@@ -232,7 +224,11 @@ export default function App() {
           <Stat label="Modules" value={platform ? String(platform.modules.length) : '—'} />
         </section>
 
-        {!checkingSession && !user && <AuthPanel onAuthenticated={handleAuthenticated} />}
+        {!checkingSession && !user && (
+          <div id="sign-in">
+            <AuthPanel onAuthenticated={handleAuthenticated} />
+          </div>
+        )}
 
         {user && (
           <section className="session-section" id="session">
@@ -247,14 +243,6 @@ export default function App() {
               </div>
               <span className="tag-badge">{roleLabels[user.role] ?? user.role}</span>
             </div>
-
-            <nav className="quick-nav" aria-label="Page sections">
-              {quickNavItems.map((item) => (
-                <a key={item.id} href={`#${item.id}`}>
-                  {item.label}
-                </a>
-              ))}
-            </nav>
 
             {profileError && <div className="notice notice-error inline">{profileError}</div>}
 
@@ -326,7 +314,7 @@ export default function App() {
           </section>
         )}
 
-        <section className="section">
+        <section className="section" id="platform-services">
           <div className="section-heading">
             <div>
               <p className="eyebrow">Platform services</p>
@@ -362,7 +350,7 @@ export default function App() {
           )}
         </section>
 
-        <section className="split-section">
+        <section className="split-section" id="api">
           <article className="panel">
             <p className="eyebrow">Live links</p>
             <h2>Explore the API</h2>
