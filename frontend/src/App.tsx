@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import AdminPanel from './AdminPanel';
 import AuthPanel from './AuthPanel';
 import DriverPanel from './DriverPanel';
@@ -18,12 +18,14 @@ import {
   fetchOperatorProfile,
   fetchPassengerProfile,
   fetchPlatformInfo,
+  fetchUnreadNotificationCount,
   hasTokens,
   logoutUser,
   type AuthResponse,
   type Health,
   type OperatorProfile,
   type PlatformInfo,
+  type Role,
   type UserResponse,
 } from './api';
 import { moduleDetails } from './modules';
@@ -37,6 +39,31 @@ const endpoints: Array<{ label: string; path: string; hint: string }> = [
   { label: 'Platform info', path: '/api/v1/platform/info', hint: 'Live metadata envelope' },
 ];
 
+const roleLabels: Record<Role, string> = {
+  ADMIN: 'Administrator',
+  OPERATOR: 'Operator',
+  DRIVER: 'Driver',
+  PASSENGER: 'Passenger',
+};
+
+const riderHighlights = [
+  {
+    eyebrow: 'Real-time arrivals',
+    title: 'Know when your bus arrives',
+    description: 'Follow buses on a live map with arrival estimates and instant delay alerts.',
+  },
+  {
+    eyebrow: 'Easy booking',
+    title: 'Pick your seat in seconds',
+    description: 'Reserve seats for solo or group trips and board with an instant digital pass.',
+  },
+  {
+    eyebrow: 'Smart routes',
+    title: 'Plan multi-bus journeys',
+    description: 'Find direct buses or smooth stop-to-stop transfers with clear fares and schedules.',
+  },
+];
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <article className="stat-card">
@@ -46,12 +73,18 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-const roleLabels: Record<string, string> = {
-  ADMIN: 'Administrator',
-  OPERATOR: 'Operator',
-  DRIVER: 'Driver',
-  PASSENGER: 'Passenger',
-};
+function defaultTabForRole(role: Role): string {
+  switch (role) {
+    case 'PASSENGER':
+      return 'find-a-bus';
+    case 'DRIVER':
+      return 'driver-dashboard';
+    case 'OPERATOR':
+      return 'fleet-management';
+    case 'ADMIN':
+      return 'admin-tools';
+  }
+}
 
 export default function App() {
   const [platform, setPlatform] = useState<PlatformInfo | null>(null);
@@ -62,6 +95,8 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(hasTokens());
   const [profile, setProfile] = useState<OperatorProfile | UserResponse | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [activeTab, setActiveTab] = useState<string>('sign-in');
 
   const loadPublic = useCallback(async () => {
     setState('loading');
@@ -74,14 +109,14 @@ export default function App() {
       ]);
 
       if (!platformResponse.success) {
-        throw new Error(platformResponse.message ?? 'Platform info request failed');
+        throw new Error(platformResponse.message ?? 'Could not connect to Smart Bus');
       }
 
       setPlatform(platformResponse.data);
       setHealth(healthResponse);
       setState('ready');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to reach the backend');
+      setError(caught instanceof Error ? caught.message : 'Service temporarily unreachable');
       setState('error');
     }
   }, []);
@@ -95,7 +130,10 @@ export default function App() {
     }
 
     fetchMe()
-      .then(setUser)
+      .then((me) => {
+        setUser(me);
+        setActiveTab(defaultTabForRole(me.role));
+      })
       .catch(() => clearTokens())
       .finally(() => setCheckingSession(false));
   }, [loadPublic]);
@@ -103,10 +141,15 @@ export default function App() {
   useEffect(() => {
     setProfile(null);
     setProfileError(null);
+    setUnreadCount(0);
 
     if (!user) {
       return;
     }
+
+    fetchUnreadNotificationCount()
+      .then((result) => setUnreadCount(result.count))
+      .catch(() => setUnreadCount(0));
 
     const request = user.role === 'OPERATOR'
       ? fetchOperatorProfile()
@@ -126,7 +169,7 @@ export default function App() {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [user?.id]);
+  }, [user?.id, activeTab]);
 
   function handleAuthenticated(auth: AuthResponse) {
     setUser({
@@ -137,42 +180,74 @@ export default function App() {
       status: auth.status,
       emailVerified: false,
     });
+    setActiveTab(defaultTabForRole(auth.role));
+    fetchMe()
+      .then((me) => setUser(me))
+      .catch(() => {});
   }
 
   async function handleLogout() {
     await logoutUser();
     setUser(null);
     setProfile(null);
+    setUnreadCount(0);
+    setActiveTab('sign-in');
   }
 
   const isUp = health?.status === 'UP';
-  const navItems: NavItem[] = user
-    ? [
-        { id: 'session', label: 'Overview' },
-        { id: 'notifications', label: 'Notifications' },
-        ...(user.role === 'ADMIN' ? [{ id: 'admin-tools', label: 'Admin tools' }] : []),
-        ...(user.role === 'PASSENGER'
-          ? [
-              { id: 'find-a-bus', label: 'Find a bus' },
-              { id: 'journey-planner', label: 'Journey planner' },
-              { id: 'trip-feedback', label: 'Feedback' },
-            ]
-          : []),
-        ...(user.role === 'DRIVER' ? [{ id: 'driver-dashboard', label: 'My trips' }] : []),
-        ...(user.role === 'OPERATOR'
-          ? [
-              { id: 'fleet-management', label: 'Fleet' },
-              { id: 'operator-insights', label: 'Insights' },
-            ]
-          : []),
-        { id: 'live-fleet', label: 'Live fleet' },
-        { id: 'platform-services', label: 'Platform' },
-      ]
-    : [
+  const statusState: 'up' | 'down' | 'loading' = state === 'loading' ? 'loading' : isUp ? 'up' : 'down';
+
+  const navItems: NavItem[] = useMemo(() => {
+    if (!user) {
+      return [
         { id: 'sign-in', label: 'Sign in' },
-        { id: 'platform-services', label: 'Platform' },
-        { id: 'api', label: 'API' },
+        { id: 'features', label: 'How it works' },
       ];
+    }
+
+    switch (user.role) {
+      case 'PASSENGER':
+        return [
+          { id: 'find-a-bus', label: 'Find & book' },
+          { id: 'journey-planner', label: 'Plan journey' },
+          { id: 'live-fleet', label: 'Live map' },
+          { id: 'trip-feedback', label: 'Feedback' },
+          { id: 'notifications', label: 'Alerts', badge: unreadCount },
+        ];
+      case 'DRIVER':
+        return [
+          { id: 'driver-dashboard', label: 'My trips' },
+          { id: 'live-fleet', label: 'Live map' },
+          { id: 'notifications', label: 'Alerts', badge: unreadCount },
+        ];
+      case 'OPERATOR':
+        return [
+          { id: 'fleet-management', label: 'Fleet' },
+          { id: 'operator-insights', label: 'Insights' },
+          { id: 'live-fleet', label: 'Live map' },
+          { id: 'notifications', label: 'Alerts', badge: unreadCount },
+        ];
+      case 'ADMIN':
+        return [
+          { id: 'admin-tools', label: 'Approvals & setup' },
+          { id: 'live-fleet', label: 'Live map' },
+          { id: 'notifications', label: 'Alerts', badge: unreadCount },
+          { id: 'system-api', label: 'System & API' },
+        ];
+    }
+  }, [user, unreadCount]);
+
+  function handleNavSelect(id: string) {
+    if (!user) {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    setActiveTab(id);
+  }
+
+  const displayName = profile && 'companyName' in profile
+    ? profile.companyName
+    : user?.fullName || user?.email || '';
 
   return (
     <div className="app-shell">
@@ -181,35 +256,24 @@ export default function App() {
       </a>
       <Navbar
         items={navItems}
-        statusLabel={
-          state === 'loading' ? 'Connecting' : isUp ? 'Backend online' : 'Backend offline'
-        }
-        statusUp={isUp}
+        activeId={user ? activeTab : undefined}
+        onSelect={user ? handleNavSelect : undefined}
+        subtitle={user ? `${roleLabels[user.role]} workspace` : 'Live transit & booking'}
+        statusLabel={state === 'loading' ? 'Connecting…' : 'Service offline'}
+        statusState={statusState}
         signedIn={Boolean(user)}
+        userLabel={displayName}
+        roleLabel={user ? roleLabels[user.role] : undefined}
         checkingSession={checkingSession}
         onLogout={() => void handleLogout()}
       />
 
       <main id="main-content">
-        <section className="hero">
-          <div>
-            <p className="eyebrow">Smart Bus operations</p>
-            <h1>Your whole bus network, in one place.</h1>
-            <p className="lede">
-              Track vehicles live, plan journeys, book seats and keep your fleet moving. Everything
-              here is connected to the live service, so your data is always up to date.
-            </p>
-          </div>
-          <button className="refresh-button" type="button" onClick={() => void loadPublic()}>
-            Refresh data
-          </button>
-        </section>
-
         {state === 'error' && (
-          <div className="notice notice-error" role="alert">
+          <div className="notice notice-error connection-banner" role="alert">
             <div>
-              <strong>Cannot reach the backend.</strong>
-              <span>{error}</span>
+              <strong>Unable to connect to Smart Bus right now.</strong>
+              <span>{error ?? 'Please check that the service is running and try again.'}</span>
             </div>
             <button type="button" onClick={() => void loadPublic()}>
               Retry
@@ -217,188 +281,221 @@ export default function App() {
           </div>
         )}
 
-        <section className="stat-grid" aria-label="Platform summary">
-          <Stat label="API health" value={health?.status ?? '—'} />
-          <Stat label="Version" value={platform?.version ?? '—'} />
-          <Stat label="Environment" value={platform?.environment ?? '—'} />
-          <Stat label="Modules" value={platform ? String(platform.modules.length) : '—'} />
-        </section>
+        {!user && (
+          <>
+            <section className="hero hero-compact">
+              <div>
+                <p className="eyebrow">Smart city transit</p>
+                <h1>Plan your trip, book a seat, and track your bus live.</h1>
+                <p className="lede">
+                  Check real-time arrivals, reserve seats with instant digital passes, and stay
+                  updated on route changes from one clean dashboard.
+                </p>
+              </div>
+              <div className="hero-actions">
+                <a className="primary-button hero-cta" href="#sign-in">
+                  Get started
+                </a>
+                <a className="secondary-button hero-cta" href="#features">
+                  See features
+                </a>
+              </div>
+            </section>
 
-        {!checkingSession && !user && (
-          <div id="sign-in">
-            <AuthPanel onAuthenticated={handleAuthenticated} />
-          </div>
+            {!checkingSession && (
+              <div id="sign-in">
+                <AuthPanel onAuthenticated={handleAuthenticated} />
+              </div>
+            )}
+
+            <section className="section" id="features">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Built for everyday travel</p>
+                  <h2>Everything you need for a smoother ride</h2>
+                </div>
+              </div>
+              <div className="feature-grid">
+                {riderHighlights.map((item) => (
+                  <article className="panel feature-card" key={item.title}>
+                    <p className="eyebrow">{item.eyebrow}</p>
+                    <h3>{item.title}</h3>
+                    <p>{item.description}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          </>
         )}
 
         {user && (
           <section className="session-section" id="session">
             <div className="session-banner">
               <div>
-                <p className="eyebrow">Signed in</p>
-                <h2>{user.email}</h2>
+                <p className="eyebrow">{roleLabels[user.role]}</p>
+                <h1>{displayName}</h1>
                 <p>
-                  {roleLabels[user.role] ?? user.role} ·{' '}
-                  {user.status === 'ACTIVE' ? 'Active' : user.status}
+                  {user.email}
+                  {profile && 'companyName' in profile
+                    ? ` · Reg ${profile.registrationNumber} · ${profile.status}`
+                    : ''}
                 </p>
               </div>
-              <span className="tag-badge">{roleLabels[user.role] ?? user.role}</span>
+              <div className="session-actions">
+                <button
+                  type="button"
+                  className="secondary-button small"
+                  onClick={() => setActiveTab('notifications')}
+                >
+                  {unreadCount > 0 ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}` : 'All caught up'}
+                </button>
+              </div>
+            </div>
+
+            <div className="workspace-tabs" role="tablist" aria-label="Workspace sections">
+              {navItems.map((item) => {
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`workspace-tab ${isActive ? 'active' : ''}`}
+                    onClick={() => setActiveTab(item.id)}
+                  >
+                    <span>{item.label}</span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span className="nav-badge">{item.badge > 99 ? '99+' : item.badge}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             {profileError && <div className="notice notice-error inline">{profileError}</div>}
 
-            <div id="notifications">
-              <NotificationPanel />
-            </div>
+            <div className="workspace-body">
+              {activeTab === 'notifications' && (
+                <div id="notifications">
+                  <NotificationPanel onUnreadChange={setUnreadCount} />
+                </div>
+              )}
 
-            <div className="role-grid">
-              {user.role === 'ADMIN' && (
+              {user.role === 'PASSENGER' && activeTab === 'find-a-bus' && (
+                <div id="find-a-bus">
+                  <PassengerPanel />
+                </div>
+              )}
+
+              {user.role === 'PASSENGER' && activeTab === 'journey-planner' && (
+                <div id="journey-planner">
+                  <PlannerPanel />
+                </div>
+              )}
+
+              {user.role === 'PASSENGER' && activeTab === 'trip-feedback' && (
+                <div id="trip-feedback">
+                  <PassengerEngagementPanel />
+                </div>
+              )}
+
+              {user.role === 'DRIVER' && activeTab === 'driver-dashboard' && (
+                <div id="driver-dashboard">
+                  <DriverPanel />
+                </div>
+              )}
+
+              {user.role === 'OPERATOR' && activeTab === 'fleet-management' && (
+                <div id="fleet-management">
+                  <FleetPanel />
+                </div>
+              )}
+
+              {user.role === 'OPERATOR' && activeTab === 'operator-insights' && (
+                <div id="operator-insights">
+                  <OperatorInsightsPanel />
+                </div>
+              )}
+
+              {user.role === 'ADMIN' && activeTab === 'admin-tools' && (
                 <div id="admin-tools">
                   <AdminPanel />
                 </div>
               )}
 
-              {profile && 'companyName' in profile && (
-                <article className="panel role-panel">
-                  <p className="eyebrow">Operator portal</p>
-                  <h2>{profile.companyName}</h2>
-                  <dl className="detail-list">
-                    <div><dt>Registration</dt><dd>{profile.registrationNumber}</dd></div>
-                    <div><dt>Status</dt><dd>{profile.status}</dd></div>
-                  </dl>
-                </article>
+              {activeTab === 'live-fleet' && (
+                <div id="live-fleet">
+                  <TrackingPanel />
+                </div>
               )}
 
-              {profile && !('companyName' in profile) && (
-                <article className="panel role-panel">
-                  <p className="eyebrow">Passenger profile</p>
-                  <h2>{profile.fullName}</h2>
-                  <dl className="detail-list">
-                    <div><dt>Email</dt><dd>{profile.email}</dd></div>
-                    <div><dt>Verified</dt><dd>{profile.emailVerified ? 'Yes' : 'No'}</dd></div>
-                  </dl>
-                </article>
-              )}
-            </div>
+              {user.role === 'ADMIN' && activeTab === 'system-api' && (
+                <div id="system-api" className="system-api-stack">
+                  <section className="stat-grid" aria-label="Platform summary">
+                    <Stat label="API health" value={health?.status ?? '—'} />
+                    <Stat label="Version" value={platform?.version ?? '—'} />
+                    <Stat label="Environment" value={platform?.environment ?? '—'} />
+                    <Stat label="Modules" value={platform ? String(platform.modules.length) : '—'} />
+                  </section>
 
-            {user.role === 'PASSENGER' && (
-              <>
-                <div id="find-a-bus">
-                  <PassengerPanel />
+                  <section className="section">
+                    <div className="section-heading">
+                      <div>
+                        <p className="eyebrow">Platform services</p>
+                        <h2>Active backend modules</h2>
+                      </div>
+                      <button className="secondary-button small" type="button" onClick={() => void loadPublic()}>
+                        Refresh status
+                      </button>
+                    </div>
+                    {platform && (
+                      <div className="module-grid">
+                        {platform.modules.map((module) => {
+                          const detail = moduleDetails[module] ?? {
+                            description: 'Additional platform capability',
+                          };
+                          return (
+                            <article className="module-card" key={module}>
+                              <div className="module-card-top">
+                                <h3>{module}</h3>
+                                <span className="tag-badge">Live</span>
+                              </div>
+                              <p>{detail.description}</p>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  <article className="panel">
+                    <p className="eyebrow">Developer links</p>
+                    <h2>API endpoints</h2>
+                    <ul className="endpoint-list">
+                      {endpoints.map((endpoint) => (
+                        <li key={endpoint.path}>
+                          <a href={endpoint.path} target="_blank" rel="noreferrer">
+                            <span>
+                              <strong>{endpoint.label}</strong>
+                              <small>{endpoint.hint}</small>
+                            </span>
+                            <span aria-hidden="true">↗</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </article>
                 </div>
-                <div id="journey-planner">
-                  <PlannerPanel />
-                </div>
-                <div id="trip-feedback">
-                  <PassengerEngagementPanel />
-                </div>
-              </>
-            )}
-            {user.role === 'DRIVER' && (
-              <div id="driver-dashboard">
-                <DriverPanel />
-              </div>
-            )}
-            {user.role === 'OPERATOR' && (
-              <>
-                <div id="fleet-management">
-                  <FleetPanel />
-                </div>
-                <div id="operator-insights">
-                  <OperatorInsightsPanel />
-                </div>
-              </>
-            )}
-            <div id="live-fleet">
-              <TrackingPanel />
+              )}
             </div>
           </section>
         )}
-
-        <section className="section" id="platform-services">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">Platform services</p>
-              <h2>What powers the console</h2>
-            </div>
-            <p>Every module below is active in the running service.</p>
-          </div>
-
-          {platform ? (
-            <div className="module-grid">
-              {platform.modules.map((module) => {
-                const detail = moduleDetails[module] ?? {
-                  description: 'Additional platform capability',
-                };
-
-                return (
-                  <article className="module-card" key={module}>
-                    <div className="module-card-top">
-                      <h3>{module}</h3>
-                      <span className="tag-badge">Live</span>
-                    </div>
-                    <p>{detail.description}</p>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="module-grid">
-              {Array.from({ length: 12 }, (_, index) => (
-                <div className="module-card skeleton" key={index} />
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="split-section" id="api">
-          <article className="panel">
-            <p className="eyebrow">Live links</p>
-            <h2>Explore the API</h2>
-            <ul className="endpoint-list">
-              {endpoints.map((endpoint) => (
-                <li key={endpoint.path}>
-                  <a href={endpoint.path} target="_blank" rel="noreferrer">
-                    <span>
-                      <strong>{endpoint.label}</strong>
-                      <small>{endpoint.hint}</small>
-                    </span>
-                    <span aria-hidden="true">↗</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </article>
-
-          <article className="panel">
-            <p className="eyebrow">Highlights</p>
-            <h2>What's included</h2>
-            <ul className="check-list">
-              <li>Secure sign-in with rotating sessions and role-based access.</li>
-              <li>Operators manage their own fleet, routes, schedules and trips.</li>
-              <li>Seats are locked during checkout so double bookings cannot happen.</li>
-              <li>Confirmed bookings issue signed QR tickets for fast boarding.</li>
-              <li>Drivers verify tickets online or sync scans when back online.</li>
-              <li>Live GPS tracking with automatic stale-vehicle detection.</li>
-              <li>Passengers search stops and see live arrival estimates.</li>
-              <li>Route maps show stops and vehicles in real time.</li>
-              <li>Sandbox checkout confirms bookings; signed webhooks settle payments safely.</li>
-              <li>Payment, reminder and disruption alerts arrive in one inbox.</li>
-              <li>Operators publish disruptions to affected passengers and drivers.</li>
-              <li>Journey planning connects multiple buses and transfers.</li>
-              <li>Occupancy predictions blend driver reports, bookings and history.</li>
-              <li>Automatic alerts flag route deviations and long stoppages.</li>
-              <li>Passengers rate trips and report lost items; operators resolve both.</li>
-            </ul>
-            <p className="panel-footnote">
-              Every capability above is enforced by the live backend, not simulated in the browser.
-            </p>
-          </article>
-        </section>
       </main>
 
       <ScrollToTop />
 
-      <footer>{platform?.name ?? 'Smart Bus Platform'} · {platform?.version ?? '0.1.0'}</footer>
+      <footer>Smart Bus · {user ? roleLabels[user.role] : 'Real-time transit & booking'}</footer>
     </div>
   );
 }

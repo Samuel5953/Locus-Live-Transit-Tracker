@@ -16,7 +16,11 @@ function formatWhen(value: string): string {
   });
 }
 
-export default function NotificationPanel() {
+interface NotificationPanelProps {
+  onUnreadChange?: (count: number) => void;
+}
+
+export default function NotificationPanel({ onUnreadChange }: NotificationPanelProps) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -32,6 +36,7 @@ export default function NotificationPanel() {
       ]);
       setItems(list);
       setUnread(count.count);
+      onUnreadChange?.(count.count);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load notifications');
     } finally {
@@ -41,7 +46,7 @@ export default function NotificationPanel() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, onUnreadChange]);
 
   async function handleRead(notification: AppNotification) {
     if (notification.readAt) {
@@ -50,7 +55,11 @@ export default function NotificationPanel() {
     try {
       const updated = await markNotificationRead(notification.id);
       setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      setUnread((current) => Math.max(0, current - 1));
+      setUnread((current) => {
+        const next = Math.max(0, current - 1);
+        onUnreadChange?.(next);
+        return next;
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not update notification');
     }
@@ -62,6 +71,7 @@ export default function NotificationPanel() {
       const now = new Date().toISOString();
       setItems((current) => current.map((item) => ({ ...item, readAt: item.readAt ?? now })));
       setUnread(0);
+      onUnreadChange?.(0);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not update notifications');
     }

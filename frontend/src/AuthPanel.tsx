@@ -33,7 +33,11 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
           companyName: role === 'OPERATOR' ? companyName : undefined,
           registrationNumber: role === 'OPERATOR' ? registrationNumber : undefined,
         });
-        setNotice('Account created. Sign in to continue.');
+        setNotice(
+          role === 'OPERATOR'
+            ? 'Account created. Once your operator profile is approved, you can sign in.'
+            : 'Account created. Sign in below to book seats and track buses.',
+        );
         setPassword('');
         setMode('login');
         return;
@@ -41,7 +45,7 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
 
       onAuthenticated(await login(email, password));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Authentication failed');
+      setError(caught instanceof Error ? caught.message : 'Could not sign in');
     } finally {
       setBusy(false);
     }
@@ -52,12 +56,14 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
       <div className="auth-card">
         <div className="auth-header">
           <div>
-            <p className="eyebrow">Secure access</p>
-            <h2>{mode === 'login' ? 'Sign in to your account' : 'Create an account'}</h2>
+            <p className="eyebrow">{mode === 'login' ? 'Welcome back' : 'Get started'}</p>
+            <h2>{mode === 'login' ? 'Sign in to Smart Bus' : 'Create your account'}</h2>
           </div>
-          <div className="mode-switch">
+          <div className="mode-switch" role="tablist" aria-label="Account action">
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
               className={mode === 'login' ? 'active' : ''}
               onClick={() => { setMode('login'); setError(null); setNotice(null); }}
             >
@@ -65,6 +71,8 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'register'}
               className={mode === 'register' ? 'active' : ''}
               onClick={() => { setMode('register'); setError(null); setNotice(null); }}
             >
@@ -81,16 +89,17 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
                 <input
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
+                  placeholder="Alex Rivera"
                   required
                   minLength={2}
                   maxLength={150}
                 />
               </label>
               <label>
-                Role
+                Account type
                 <select value={role} onChange={(event) => setRole(event.target.value as typeof role)}>
-                  <option value="PASSENGER">Passenger</option>
-                  <option value="OPERATOR">Operator</option>
+                  <option value="PASSENGER">Passenger — book rides & track buses</option>
+                  <option value="OPERATOR">Operator — manage fleet & routes</option>
                 </select>
               </label>
               {role === 'OPERATOR' && (
@@ -100,15 +109,17 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
                     <input
                       value={companyName}
                       onChange={(event) => setCompanyName(event.target.value)}
+                      placeholder="Metro Transit Co."
                       required
                       maxLength={200}
                     />
                   </label>
                   <label>
-                    Registration number
+                    Business registration number
                     <input
                       value={registrationNumber}
                       onChange={(event) => setRegistrationNumber(event.target.value)}
+                      placeholder="REG-2026-001"
                       required
                       maxLength={80}
                     />
@@ -119,11 +130,12 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
           )}
 
           <label>
-            Email
+            Email address
             <input
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
+              placeholder="you@example.com"
               required
               maxLength={320}
               autoComplete="email"
@@ -135,6 +147,7 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+              placeholder="At least 10 characters"
               required
               minLength={10}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
@@ -142,7 +155,7 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
           </label>
 
           <button className="primary-button" type="submit" disabled={busy}>
-            {busy ? 'Working…' : mode === 'login' ? 'Sign in' : 'Register'}
+            {busy ? 'Signing in…' : mode === 'login' ? 'Sign in' : 'Create account'}
           </button>
         </form>
 
@@ -150,17 +163,20 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
         {notice && <div className="notice notice-success inline">{notice}</div>}
       </div>
 
-      <div className="auth-notes">
-        <h3>Try the role model</h3>
-        <p>
-          Register as an operator, then sign in with the bootstrap administrator to approve it.
-          Passenger and operator routes reject each other with 403.
-        </p>
+      <aside className="auth-notes">
+        <p className="eyebrow">Tailored to you</p>
+        <h3>One portal for riders and transit teams</h3>
+        <ul className="check-list">
+          <li>Passengers can search stops, reserve seats, get digital boarding passes and track buses live.</li>
+          <li>Drivers manage scheduled trips, share live route progress and check boarding tickets.</li>
+          <li>Operators oversee vehicles, routes, disruption alerts and service insights in real time.</li>
+        </ul>
         <p className="panel-footnote">
-          Access tokens expire in 15 minutes. Refresh tokens rotate on every use; reusing an old
-          one revokes the whole token family.
+          {mode === 'register' && role === 'OPERATOR'
+            ? 'New operator accounts are reviewed by an administrator before going live.'
+            : 'Choose your account type when registering to unlock the right tools automatically.'}
         </p>
-      </div>
+      </aside>
     </section>
   );
 }

@@ -528,8 +528,8 @@ export default function PassengerPanel() {
                 <span>Estimated arrival at {eta.destinationStopName ?? 'destination'}</span>
                 <span>Scheduled {formatDateTime(eta.scheduledArrival)} · {formatDelay(eta.delaySeconds)}</span>
                 <span>
-                  {eta.distanceRemainingKm ?? '—'} km left · {eta.effectiveSpeedKmh ?? '—'} km/h ·{' '}
-                  {eta.confidence ?? '—'} confidence
+                  {eta.distanceRemainingKm !== null ? `${eta.distanceRemainingKm} km away` : 'En route'}
+                  {eta.effectiveSpeedKmh !== null ? ` · ~${eta.effectiveSpeedKmh} km/h` : ''}
                 </span>
               </div>
             )}
@@ -628,13 +628,17 @@ export default function PassengerPanel() {
                       </span>
                     </div>
                     <span className={`chip ${booking.status === 'CONFIRMED' ? 'chip-on' : ''}`}>
-                      {booking.status.replace('_', ' ')}
+                      {booking.status === 'PENDING_PAYMENT'
+                        ? 'Awaiting payment'
+                        : booking.status === 'CONFIRMED'
+                          ? 'Confirmed'
+                          : booking.status.replace('_', ' ')}
                     </span>
                   </div>
                   <div className="booking-summary-meta">
                     <span>Total {formatMoney(booking.fareAmount, booking.currency)}</span>
                     {booking.status === 'PENDING_PAYMENT' && booking.expiresAt && (
-                      <span>Seat lock expires {formatDateTime(booking.expiresAt)}</span>
+                      <span>Seat hold expires {formatDateTime(booking.expiresAt)}</span>
                     )}
                   </div>
 
@@ -663,7 +667,7 @@ export default function PassengerPanel() {
                         disabled={bookingBusy}
                         onClick={() => void handlePay()}
                       >
-                        {bookingBusy ? 'Processing payment' : 'Pay with sandbox'}
+                        {bookingBusy ? 'Processing payment…' : 'Confirm & pay'}
                       </button>
                     )}
                     {(booking.status === 'PENDING_PAYMENT' || booking.status === 'CONFIRMED') && (

@@ -120,15 +120,17 @@ export default function TrackingPanel() {
     <section className="panel tracking-panel">
       <div className="panel-title">
         <div>
-          <p className="eyebrow">Live tracking</p>
-          <h2>Live fleet</h2>
+          <p className="eyebrow">Live map</p>
+          <h2>Buses on the road</h2>
           <p className="panel-subtitle">
-            {trips.length} active trips · {liveCount} live · {staleCount} stale
+            {trips.length} active {trips.length === 1 ? 'trip' : 'trips'} · {liveCount} live · {staleCount} delayed signal
             {lastUpdate ? ` · updated ${lastUpdate}` : ''}
           </p>
         </div>
         <div className="fleet-meta">
-          <span className={`chip ${connected ? 'chip-on' : ''}`}>{connected ? 'WebSocket' : 'Polling'}</span>
+          <span className={`chip ${connected ? 'chip-on' : ''}`}>
+            {connected ? 'Live stream' : 'Auto-refresh'}
+          </span>
           <button type="button" className="secondary-button small" onClick={() => void refresh()}>
             Refresh
           </button>
@@ -140,7 +142,7 @@ export default function TrackingPanel() {
       <div className="tracking-map-shell">
         <RouteMap vehicles={mapVehicles} ariaLabel="Live fleet map" />
         {mapVehicles.length === 0 && (
-          <div className="tracking-map-empty">No active GPS positions yet.</div>
+          <div className="tracking-map-empty">No buses are sharing live locations right now.</div>
         )}
       </div>
 
@@ -151,13 +153,14 @@ export default function TrackingPanel() {
             <div>
               <strong>{trip.busRegistration ?? 'Bus'}</strong>
               <span>{trip.routeCode ?? 'Route'} · {trip.routeName ?? 'Unnamed route'}</span>
-              <span>{trip.driverName ?? 'Unassigned driver'} · {trip.source ?? 'NO SOURCE'}</span>
+              <span>{trip.driverName ?? 'Assigned driver'}</span>
             </div>
             <div className="tracking-stats">
-              <span className={`chip ${trip.gpsStatus === 'LIVE' ? 'chip-on' : ''}`}>{trip.gpsStatus}</span>
-              <span>{trip.speedKmh === null ? '—' : `${Number(trip.speedKmh).toFixed(0)} km/h`}</span>
-              <span>{trip.latitude === null ? 'No fix' : `${Number(trip.latitude).toFixed(4)}, ${Number(trip.longitude).toFixed(4)}`}</span>
-              <span>{formatAge(trip.lastLocationAt)}</span>
+              <span className={`chip ${trip.gpsStatus === 'LIVE' ? 'chip-on' : ''}`}>
+                {trip.gpsStatus === 'LIVE' ? 'Live' : 'Signal delayed'}
+              </span>
+              <span>{trip.speedKmh === null ? 'Stopped' : `${Number(trip.speedKmh).toFixed(0)} km/h`}</span>
+              <span>Updated {formatAge(trip.lastLocationAt)}</span>
             </div>
           </article>
         ))}

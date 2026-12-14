@@ -206,7 +206,7 @@ export default function DriverPanel() {
       return;
     }
     if (!qrCode.trim()) {
-      setError('Paste the ticket QR payload first');
+      setError('Enter the passenger ticket code first');
       return;
     }
     setVerifying(true);
@@ -229,7 +229,7 @@ export default function DriverPanel() {
 
   function queueOffline() {
     if (!verifyTripId || !qrCode.trim()) {
-      setError('Choose a trip and paste a ticket QR payload before queueing');
+      setError('Choose a trip and enter a ticket code before queueing');
       return;
     }
     setOfflineQueue((current) => [
@@ -347,7 +347,7 @@ export default function DriverPanel() {
                     disabled={trackingTripId === trip.id}
                     onClick={() => void beginTracking(trip)}
                   >
-                    {trackingTripId === trip.id ? 'GPS active' : 'Share browser GPS'}
+                    {trackingTripId === trip.id ? 'Live GPS active' : 'Start live GPS'}
                   </button>
                   <button
                     type="button"
@@ -387,10 +387,9 @@ export default function DriverPanel() {
 
       <section className="ticket-verify">
         <div>
-          <h3>Verify tickets</h3>
+          <h3>Check in passengers</h3>
           <p className="panel-footnote">
-            Paste the QR payload from a passenger ticket. The backend checks the Ed25519
-            signature, trip assignment, status and expiry before marking the ticket used.
+            Enter or scan a passenger ticket code to verify boarding for the selected trip.
           </p>
         </div>
 
@@ -424,11 +423,11 @@ export default function DriverPanel() {
             </button>
           </div>
           <label className="ticket-verify-wide">
-            Ticket QR payload
+            Ticket code
             <textarea
               value={qrCode}
               onChange={(event) => setQrCode(event.target.value)}
-              placeholder="base64url-payload.signature"
+              placeholder="Paste passenger ticket code"
             />
           </label>
         </div>

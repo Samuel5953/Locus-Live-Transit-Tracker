@@ -69,8 +69,8 @@ button {
   top: 0;
   z-index: 40;
   border-bottom: 1px solid rgba(232, 241, 245, 0.1);
-  background: rgba(11, 23, 32, 0.86);
-  backdrop-filter: blur(16px);
+  background: rgba(11, 23, 32, 0.88);
+  backdrop-filter: blur(18px);
 }
 
 .topbar-inner {
@@ -78,40 +78,45 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.1rem 0;
+  padding: 0.85rem 0;
 }
 
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 0.85rem;
+  gap: 0.75rem;
+  color: inherit;
+  text-decoration: none;
 }
 
 .brand-mark {
   display: grid;
   place-items: center;
-  width: 2.65rem;
-  height: 2.65rem;
-  border-radius: 0.85rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.8rem;
   background: linear-gradient(135deg, #2acbab, #4f8cff);
   color: #07131a;
   font-weight: 800;
   letter-spacing: -0.04em;
+  box-shadow: 0 6px 18px rgba(42, 203, 171, 0.22);
 }
 
-.brand div {
+.brand-copy {
   display: flex;
   flex-direction: column;
   line-height: 1.25;
 }
 
 .brand strong {
-  font-size: 1.05rem;
+  font-size: 1.02rem;
+  letter-spacing: -0.02em;
 }
 
-.brand span:last-child {
+.brand-copy span {
   color: #8fa6b2;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 
 .nav-links {
@@ -119,32 +124,83 @@ button {
   flex: 1;
   align-items: center;
   justify-content: center;
-  gap: 0.15rem;
+  gap: 0.25rem;
   min-width: 0;
 }
 
-.nav-links a {
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.6rem;
+.nav-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
   color: #a9bec9;
   font-size: 0.85rem;
   font-weight: 600;
-  text-decoration: none;
   white-space: nowrap;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.nav-links a:hover,
-.nav-links a:focus-visible {
-  background: rgba(42, 203, 171, 0.14);
+.nav-link-button:hover,
+.nav-link-button:focus-visible {
+  background: rgba(232, 241, 245, 0.07);
+  color: #e8f1f5;
+}
+
+.nav-link-button.active {
+  border-color: rgba(42, 203, 171, 0.35);
+  background: rgba(42, 203, 171, 0.16);
   color: #7ff0d6;
+}
+
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #2acbab;
+  color: #07131a;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .nav-actions {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.65rem;
+}
+
+.nav-user {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.nav-user-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+.nav-user-meta strong {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+
+.nav-user-meta span {
+  color: #8fa6b2;
+  font-size: 0.72rem;
 }
 
 .menu-toggle {
@@ -189,22 +245,63 @@ button {
 .nav-menu {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
-  padding: 0.4rem 0 1rem;
+  gap: 0.25rem;
+  padding: 0.65rem 0 1rem;
   border-top: 1px solid rgba(232, 241, 245, 0.08);
 }
 
-.nav-menu a {
-  padding: 0.7rem 0.75rem;
-  border-radius: 0.6rem;
+.nav-menu-user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.75rem;
+  background: rgba(232, 241, 245, 0.04);
+}
+
+.nav-menu-user > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nav-menu-user strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88rem;
+}
+
+.nav-menu-user span {
+  color: #8fa6b2;
+  font-size: 0.76rem;
+}
+
+.nav-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 0.65rem;
+  background: transparent;
   color: #c5d6de;
   font-size: 0.9rem;
   font-weight: 600;
-  text-decoration: none;
+  text-align: left;
 }
 
-.nav-menu a:hover,
-.nav-menu a:focus-visible {
+.nav-menu-item:hover,
+.nav-menu-item:focus-visible {
+  background: rgba(232, 241, 245, 0.06);
+  color: #e8f1f5;
+}
+
+.nav-menu-item.active {
+  border-color: rgba(42, 203, 171, 0.35);
   background: rgba(42, 203, 171, 0.14);
   color: #7ff0d6;
 }
@@ -242,7 +339,48 @@ button {
   align-items: flex-end;
   justify-content: space-between;
   gap: 2rem;
-  padding: 4rem 0 2.5rem;
+  padding: 3.25rem 0 2.25rem;
+}
+
+.hero-compact {
+  padding: 3rem 0 2rem;
+}
+
+.hero-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.hero-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.connection-banner {
+  margin-top: 1.5rem;
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  padding-bottom: 1.5rem;
+}
+
+.feature-card h3 {
+  margin-bottom: 0.5rem;
+  font-size: 1.1rem;
+}
+
+.feature-card p:last-child {
+  margin-bottom: 0;
+  color: #9db1bb;
+  font-size: 0.9rem;
+  line-height: 1.6;
 }
 
 .eyebrow {
@@ -700,7 +838,7 @@ footer {
 }
 
 .session-section {
-  padding-top: 2.5rem;
+  padding-top: 1.75rem;
 }
 
 .session-banner {
@@ -708,21 +846,90 @@ footer {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.4rem 1.6rem;
+  padding: 1.25rem 1.5rem;
   border: 1px solid rgba(42, 203, 171, 0.25);
   border-radius: 1rem;
-  background: rgba(42, 203, 171, 0.07);
+  background: linear-gradient(135deg, rgba(42, 203, 171, 0.1), rgba(79, 140, 255, 0.06));
 }
 
+.session-banner h1,
 .session-banner h2 {
-  margin-bottom: 0.3rem;
-  font-size: 1.25rem;
+  margin-bottom: 0.25rem;
+  font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 
 .session-banner p:last-child {
   margin-bottom: 0;
   color: #a9bec9;
   font-size: 0.88rem;
+}
+
+.session-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.workspace-tabs {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 1rem;
+  padding: 0.35rem;
+  overflow-x: auto;
+  border: 1px solid rgba(232, 241, 245, 0.1);
+  border-radius: 0.9rem;
+  background: rgba(232, 241, 245, 0.03);
+  scrollbar-width: none;
+}
+
+.workspace-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid transparent;
+  border-radius: 0.65rem;
+  background: transparent;
+  color: #a9bec9;
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.workspace-tab:hover {
+  background: rgba(232, 241, 245, 0.06);
+  color: #e8f1f5;
+}
+
+.workspace-tab.active {
+  border-color: rgba(42, 203, 171, 0.35);
+  background: rgba(42, 203, 171, 0.16);
+  color: #7ff0d6;
+}
+
+.workspace-body {
+  margin-top: 1rem;
+}
+
+.workspace-body > div > .driver-panel,
+.workspace-body > div > .tracking-panel,
+.workspace-body > div > .panel {
+  margin-top: 0;
+}
+
+.system-api-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
 }
 
 .session-section,
@@ -1034,7 +1241,8 @@ main [id] {
 
 @media (max-width: 900px) {
   .stat-grid,
-  .module-grid {
+  .module-grid,
+  .feature-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1045,12 +1253,14 @@ main [id] {
   }
 
   .hero,
-  .section-heading {
+  .section-heading,
+  .session-banner {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .nav-links {
+  .nav-links,
+  .nav-user {
     display: none;
   }
 
@@ -1065,30 +1275,31 @@ main [id] {
   }
 
   .hero {
-    padding: 2.5rem 0 2rem;
+    padding: 2rem 0 1.5rem;
   }
 
   .stat-grid,
-  .module-grid {
+  .module-grid,
+  .feature-grid {
     grid-template-columns: 1fr;
   }
 
   .topbar-inner {
     gap: 0.75rem;
-    padding: 0.85rem 0;
+    padding: 0.75rem 0;
   }
 
   .brand {
     gap: 0.6rem;
   }
 
-  .brand span:last-child {
+  .brand-copy span {
     display: none;
   }
 
   .brand-mark {
-    width: 2.35rem;
-    height: 2.35rem;
+    width: 2.25rem;
+    height: 2.25rem;
   }
 
   .nav-actions {
@@ -2161,8 +2372,9 @@ main [id] {
   }
 
   .scroll-top,
-  .nav-links a,
-  .nav-menu a,
+  .nav-link-button,
+  .nav-menu-item,
+  .workspace-tab,
   .menu-toggle span {
     transition: none;
   }
