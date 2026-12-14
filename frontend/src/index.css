@@ -877,7 +877,8 @@ main {
 
 /* Buttons */
 .primary-button,
-.secondary-button {
+.secondary-button,
+.danger-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -926,6 +927,29 @@ main {
 
 .secondary-button.small {
   padding: 0.4rem 0.75rem;
+  font-size: 0.78rem;
+}
+
+.danger-button {
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.danger-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: var(--danger);
+}
+
+.danger-button:disabled {
+  opacity: 0.58;
+  cursor: wait;
+}
+
+.danger-button.small {
+  padding: 0.45rem 0.8rem;
   font-size: 0.78rem;
 }
 
@@ -1948,17 +1972,43 @@ main [id] {
 
 .approval-list li {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.9rem 0;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.95rem 0;
   border-bottom: 1px solid var(--glass-border);
 }
 
-.approval-list li > div {
+.approval-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
+.approval-info {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
+  min-width: 0;
+}
+
+.approval-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+
+.decline-box {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.decline-box input {
+  flex: 1 1 14rem;
 }
 
 .approval-list span {

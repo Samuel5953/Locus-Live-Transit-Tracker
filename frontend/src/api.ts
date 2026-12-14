@@ -266,6 +266,13 @@ export function approveOperator(id: string): Promise<PendingOperator> {
   }));
 }
 
+export function rejectOperator(id: string, reason?: string): Promise<void> {
+  return envelope(request<ApiEnvelope<void>>(`/api/v1/admin/operators/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason: reason?.trim() || null }),
+  }));
+}
+
 export type BusType = 'AC_SEATER' | 'NON_AC_SEATER' | 'AC_SLEEPER' | 'NON_AC_SLEEPER';
 
 export interface Bus {
