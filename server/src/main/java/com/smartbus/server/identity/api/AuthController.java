@@ -8,6 +8,7 @@ import com.smartbus.server.identity.api.dto.RefreshRequest;
 import com.smartbus.server.identity.api.dto.RegisterRequest;
 import com.smartbus.server.identity.api.dto.UpdateProfileRequest;
 import com.smartbus.server.identity.api.dto.UserResponse;
+import com.smartbus.server.identity.api.dto.VerifyPasswordRequest;
 import com.smartbus.server.identity.application.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -77,6 +78,15 @@ public class AuthController {
                 request,
                 servletRequest.getRemoteAddr());
         return ApiResponse.ok(updated, "Profile updated");
+    }
+
+    @PostMapping("/verify-password")
+    @PreAuthorize("isAuthenticated() and !hasRole('ADMIN')")
+    public ApiResponse<Void> verifyPassword(
+            @AuthenticationPrincipal UserDetails principal,
+            @Valid @RequestBody VerifyPasswordRequest request) {
+        authService.verifyPassword(UUID.fromString(principal.getUsername()), request);
+        return ApiResponse.ok(null, "Password verified");
     }
 
     @PostMapping("/change-password")

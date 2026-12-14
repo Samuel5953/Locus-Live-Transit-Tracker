@@ -10,6 +10,7 @@ import com.smartbus.server.identity.api.dto.RefreshRequest;
 import com.smartbus.server.identity.api.dto.RegisterRequest;
 import com.smartbus.server.identity.api.dto.UpdateProfileRequest;
 import com.smartbus.server.identity.api.dto.UserResponse;
+import com.smartbus.server.identity.api.dto.VerifyPasswordRequest;
 import com.smartbus.server.identity.application.TokenService.TokenPair;
 import com.smartbus.server.identity.domain.AppUser;
 import com.smartbus.server.identity.domain.BusOperator;
@@ -190,6 +191,20 @@ public class AuthService {
                 ipAddress);
 
         return toUserResponse(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public void verifyPassword(UUID userId, VerifyPasswordRequest request) {
+        AppUser user = appUserRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED, "User not found"));
+        if (user.getRole() == Role.ADMIN) {
+            throw new BusinessException(
+                    ErrorCode.FORBIDDEN,
+                    "Administrator passwords cannot be verified from the user account page");
+        }
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Current password is incorrect");
+        }
     }
 
     @Transactional

@@ -1174,6 +1174,18 @@ main {
   height: 100%;
 }
 
+.account-security-card {
+  justify-content: space-between;
+}
+
+.password-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  margin-top: 0.35rem;
+}
+
 .account-meta-box {
   display: flex;
   flex-direction: column;

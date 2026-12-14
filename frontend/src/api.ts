@@ -241,6 +241,13 @@ export interface ChangePasswordPayload {
   newPassword: string;
 }
 
+export function verifyCurrentPassword(currentPassword: string): Promise<void> {
+  return envelope(request<ApiEnvelope<void>>('/api/v1/auth/verify-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword }),
+  }));
+}
+
 export function changeMyPassword(payload: ChangePasswordPayload): Promise<void> {
   return envelope(request<ApiEnvelope<void>>('/api/v1/auth/change-password', {
     method: 'POST',

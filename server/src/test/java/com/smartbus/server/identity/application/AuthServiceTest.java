@@ -6,6 +6,7 @@ import com.smartbus.common.error.ErrorCode;
 import com.smartbus.server.identity.api.dto.ChangePasswordRequest;
 import com.smartbus.server.identity.api.dto.UpdateProfileRequest;
 import com.smartbus.server.identity.api.dto.UserResponse;
+import com.smartbus.server.identity.api.dto.VerifyPasswordRequest;
 import com.smartbus.server.identity.domain.AppUser;
 import com.smartbus.server.identity.infrastructure.AppUserRepository;
 import com.smartbus.server.identity.infrastructure.BusOperatorRepository;
@@ -110,6 +111,30 @@ class AuthServiceTest {
                 .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
 
         verify(appUserRepository, never()).saveAndFlush(any(AppUser.class));
+    }
+
+    @Test
+    void verifiesCurrentPasswordAndRejectsMismatchOrAdmin() {
+        UUID userId = UUID.randomUUID();
+        AppUser user = buildUser(userId, Role.PASSENGER);
+        user.setPasswordHash("encoded-pass");
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("Correct123!", "encoded-pass")).thenReturn(true);
+        when(passwordEncoder.matches("Wrong123!", "encoded-pass")).thenReturn(false);
+
+        authService.verifyPassword(userId, new VerifyPasswordRequest("Correct123!"));
+
+        assertThatThrownBy(() -> authService.verifyPassword(userId, new VerifyPasswordRequest("Wrong123!")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+
+        UUID adminId = UUID.randomUUID();
+        AppUser admin = buildUser(adminId, Role.ADMIN);
+        when(appUserRepository.findById(adminId)).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> authService.verifyPassword(adminId, new VerifyPasswordRequest("Correct123!")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.FORBIDDEN));
     }
 
     private AppUser buildUser(UUID id, Role role) {
