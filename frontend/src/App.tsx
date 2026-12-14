@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AccountPanel from './AccountPanel';
 import AdminPanel from './AdminPanel';
+import AdminUsersPanel from './AdminUsersPanel';
 import AuthPanel from './AuthPanel';
 import DriverPanel from './DriverPanel';
 import FleetPanel from './FleetPanel';
+import HomePanel from './HomePanel';
 import Navbar, { type NavItem } from './Navbar';
 import NotificationPanel from './NotificationPanel';
 import OperatorInsightsPanel from './OperatorInsightsPanel';
@@ -85,17 +87,8 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function defaultTabForRole(role: Role): string {
-  switch (role) {
-    case 'PASSENGER':
-      return 'find-a-bus';
-    case 'DRIVER':
-      return 'driver-dashboard';
-    case 'OPERATOR':
-      return 'fleet-management';
-    case 'ADMIN':
-      return 'admin-tools';
-  }
+function defaultTabForRole(): string {
+  return 'home';
 }
 
 export default function App() {
@@ -160,7 +153,7 @@ export default function App() {
     fetchMe()
       .then((me) => {
         setUser(me);
-        setActiveTab(defaultTabForRole(me.role));
+        setActiveTab(defaultTabForRole());
       })
       .catch(() => clearTokens())
       .finally(() => setCheckingSession(false));
@@ -214,6 +207,7 @@ export default function App() {
   }, [user?.id]);
 
   function handleAuthenticated(auth: AuthResponse) {
+    const resumeBooking = Boolean(authPromptNote) && auth.role === 'PASSENGER';
     setUser({
       id: auth.userId,
       email: auth.email,
@@ -222,7 +216,7 @@ export default function App() {
       status: auth.status,
       emailVerified: false,
     });
-    setActiveTab(defaultTabForRole(auth.role));
+    setActiveTab(resumeBooking ? 'find-a-bus' : defaultTabForRole());
     setAuthModalOpen(false);
     setAuthPromptNote(null);
     fetchMe()
@@ -258,6 +252,7 @@ export default function App() {
     switch (user.role) {
       case 'PASSENGER':
         return [
+          { id: 'home', label: 'Home' },
           { id: 'find-a-bus', label: 'Find & book' },
           { id: 'journey-planner', label: 'Journey planner' },
           { id: 'live-fleet', label: 'Live map' },
@@ -266,12 +261,14 @@ export default function App() {
         ];
       case 'DRIVER':
         return [
+          { id: 'home', label: 'Home' },
           { id: 'driver-dashboard', label: 'My trips' },
           { id: 'live-fleet', label: 'Live map' },
           { id: 'account', label: 'Account' },
         ];
       case 'OPERATOR':
         return [
+          { id: 'home', label: 'Home' },
           { id: 'fleet-management', label: 'Fleet' },
           { id: 'operator-insights', label: 'Insights' },
           { id: 'live-fleet', label: 'Live map' },
@@ -279,7 +276,9 @@ export default function App() {
         ];
       case 'ADMIN':
         return [
+          { id: 'home', label: 'Home' },
           { id: 'admin-tools', label: 'Approvals' },
+          { id: 'admin-users', label: 'Users & Fleet' },
           { id: 'live-fleet', label: 'Live map' },
           { id: 'system-api', label: 'System' },
         ];
@@ -401,6 +400,17 @@ export default function App() {
         {user && profileError && <div className="notice notice-error inline">{profileError}</div>}
 
         <div className={user ? 'workspace-shell' : 'guest-booker-shell'}>
+          {user && activeTab === 'home' && (
+            <div id="home">
+              <HomePanel
+                user={user}
+                profile={profile}
+                unreadCount={unreadCount}
+                onNavigate={setActiveTab}
+              />
+            </div>
+          )}
+
           {showPassengerBooker && (
             <div id="find-a-bus">
               <PassengerPanel
@@ -459,6 +469,12 @@ export default function App() {
           {user?.role === 'ADMIN' && activeTab === 'admin-tools' && (
             <div id="admin-tools">
               <AdminPanel />
+            </div>
+          )}
+
+          {user?.role === 'ADMIN' && activeTab === 'admin-users' && (
+            <div id="admin-users">
+              <AdminUsersPanel />
             </div>
           )}
 

@@ -273,6 +273,56 @@ export function rejectOperator(id: string, reason?: string): Promise<void> {
   }));
 }
 
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  role: Role;
+  status: string;
+  emailVerified: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+  operatorId: string | null;
+  companyName: string | null;
+  registrationNumber: string | null;
+  operatorStatus: string | null;
+  rejectionReason: string | null;
+  bookingCount: number;
+  busCount: number;
+}
+
+export interface AdminBusSummary {
+  id: string;
+  operatorId: string;
+  companyName: string;
+  registrationNumber: string;
+  model: string | null;
+  busType: string;
+  capacity: number;
+  hasReservedSeats: boolean;
+  active: boolean;
+}
+
+export interface AdminUsersOverview {
+  totalUsers: number;
+  totalCustomers: number;
+  totalOperators: number;
+  activeAccounts: number;
+  pendingOperators: number;
+  verifiedOperators: number;
+  rejectedOperators: number;
+  totalBuses: number;
+  availableBuses: number;
+  users: AdminUserSummary[];
+  declinedOperators: AdminUserSummary[];
+  buses: AdminBusSummary[];
+}
+
+export function fetchAdminUsers(): Promise<AdminUsersOverview> {
+  return envelope(request<ApiEnvelope<AdminUsersOverview>>('/api/v1/admin/users'));
+}
+
 export type BusType = 'AC_SEATER' | 'NON_AC_SEATER' | 'AC_SLEEPER' | 'NON_AC_SLEEPER';
 
 export interface Bus {
