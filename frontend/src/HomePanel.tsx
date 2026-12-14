@@ -70,6 +70,7 @@ function quickActionsForRole(role: UserResponse['role']): QuickAction[] {
       return [
         { id: 'admin-tools', title: 'Approvals', description: 'Approve or decline pending bus operator applications.' },
         { id: 'admin-users', title: 'Users & Fleet', description: 'View customers, active operators, and available buses.' },
+        { id: 'admin-remove', title: 'Remove', description: 'Remove any customer, driver, operator, or bus.' },
         { id: 'live-fleet', title: 'Live map', description: 'Inspect active vehicles and live tracking streams.' },
         { id: 'system-api', title: 'System', description: 'Check service health, active modules, and API docs.' },
       ];

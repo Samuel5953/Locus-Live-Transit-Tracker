@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AccountPanel from './AccountPanel';
+import AdminManagePanel from './AdminManagePanel';
 import AdminPanel from './AdminPanel';
 import AdminUsersPanel from './AdminUsersPanel';
 import AuthPanel from './AuthPanel';
@@ -279,6 +280,7 @@ export default function App() {
           { id: 'home', label: 'Home' },
           { id: 'admin-tools', label: 'Approvals' },
           { id: 'admin-users', label: 'Users & Fleet' },
+          { id: 'admin-remove', label: 'Remove' },
           { id: 'live-fleet', label: 'Live map' },
           { id: 'system-api', label: 'System' },
         ];
@@ -475,6 +477,12 @@ export default function App() {
           {user?.role === 'ADMIN' && activeTab === 'admin-users' && (
             <div id="admin-users">
               <AdminUsersPanel />
+            </div>
+          )}
+
+          {user?.role === 'ADMIN' && activeTab === 'admin-remove' && (
+            <div id="admin-remove">
+              <AdminManagePanel />
             </div>
           )}
 

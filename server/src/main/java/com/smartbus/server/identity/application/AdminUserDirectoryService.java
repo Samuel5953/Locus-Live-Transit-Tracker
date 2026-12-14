@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdminUserDirectoryService {
 
-    private static final List<Role> DIRECTORY_ROLES = List.of(Role.PASSENGER, Role.OPERATOR);
+    private static final List<Role> DIRECTORY_ROLES = List.of(Role.PASSENGER, Role.OPERATOR, Role.DRIVER);
 
     private final AppUserRepository appUserRepository;
     private final BusOperatorRepository busOperatorRepository;
@@ -44,7 +44,7 @@ public class AdminUserDirectoryService {
     public AdminUsersOverviewResponse directory() {
         List<AppUser> users = appUserRepository.findAllByRoleInOrderByCreatedAtDesc(DIRECTORY_ROLES);
         if (users.isEmpty()) {
-            return new AdminUsersOverviewResponse(0, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of(), List.of());
+            return new AdminUsersOverviewResponse(0, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of(), List.of(), List.of());
         }
 
         List<UUID> userIds = users.stream().map(AppUser::getId).toList();
@@ -99,6 +99,7 @@ public class AdminUserDirectoryService {
 
         List<AdminUserSummaryResponse> summaries = new ArrayList<>();
         List<AdminUserSummaryResponse> declined = new ArrayList<>();
+        List<AdminUserSummaryResponse> drivers = new ArrayList<>();
 
         for (AppUser user : users) {
             BusOperator operator = operatorsByUserId.get(user.getId());
@@ -123,6 +124,11 @@ public class AdminUserDirectoryService {
                     operator != null ? operator.getRejectionReason() : null,
                     bookingCounts.getOrDefault(user.getId(), 0L),
                     operator != null ? busCounts.getOrDefault(operator.getId(), 0L) : 0L);
+
+            if (user.getRole() == Role.DRIVER) {
+                drivers.add(summary);
+                continue;
+            }
 
             if (isDeclinedOperator) {
                 rejectedOperators++;
@@ -162,6 +168,7 @@ public class AdminUserDirectoryService {
                 availableBuses,
                 summaries,
                 declined,
+                drivers,
                 busSummaries);
     }
 

@@ -110,6 +110,7 @@ describe('HomePanel', () => {
       availableBuses: 4,
       users: [],
       declinedOperators: [],
+      drivers: [],
       buses: [],
     });
 

@@ -323,11 +323,30 @@ export interface AdminUsersOverview {
   availableBuses: number;
   users: AdminUserSummary[];
   declinedOperators: AdminUserSummary[];
+  drivers: AdminUserSummary[];
   buses: AdminBusSummary[];
 }
 
 export function fetchAdminUsers(): Promise<AdminUsersOverview> {
   return envelope(request<ApiEnvelope<AdminUsersOverview>>('/api/v1/admin/users'));
+}
+
+export function deleteAdminUser(userId: string): Promise<void> {
+  return envelope(request<ApiEnvelope<void>>(`/api/v1/admin/users/${userId}`, {
+    method: 'DELETE',
+  }));
+}
+
+export function deleteAdminOperator(operatorId: string): Promise<void> {
+  return envelope(request<ApiEnvelope<void>>(`/api/v1/admin/operators/${operatorId}`, {
+    method: 'DELETE',
+  }));
+}
+
+export function deleteAdminBus(busId: string): Promise<void> {
+  return envelope(request<ApiEnvelope<void>>(`/api/v1/admin/buses/${busId}`, {
+    method: 'DELETE',
+  }));
 }
 
 export type BusType = 'AC_SEATER' | 'NON_AC_SEATER' | 'AC_SLEEPER' | 'NON_AC_SLEEPER';

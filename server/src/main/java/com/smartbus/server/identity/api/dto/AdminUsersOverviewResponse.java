@@ -14,5 +14,6 @@ public record AdminUsersOverviewResponse(
         long availableBuses,
         List<AdminUserSummaryResponse> users,
         List<AdminUserSummaryResponse> declinedOperators,
+        List<AdminUserSummaryResponse> drivers,
         List<AdminBusSummaryResponse> buses) {
 }
