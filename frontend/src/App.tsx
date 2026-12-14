@@ -299,7 +299,8 @@ export default function App() {
     ? profile.companyName
     : user?.fullName || user?.email || '';
 
-  const showPassengerBooker = !user || (user.role === 'PASSENGER' && activeTab === 'find-a-bus');
+  const showPassengerBooker =
+    !user || (user.role === 'PASSENGER' && (activeTab === 'home' || activeTab === 'find-a-bus'));
 
   return (
     <div className="app-shell">
@@ -402,22 +403,22 @@ export default function App() {
         {user && profileError && <div className="notice notice-error inline">{profileError}</div>}
 
         <div className={user ? 'workspace-shell' : 'guest-booker-shell'}>
-          {user && activeTab === 'home' && (
-            <div id="home">
-              <HomePanel
-                user={user}
-                profile={profile}
-                unreadCount={unreadCount}
-                onNavigate={setActiveTab}
-              />
-            </div>
-          )}
-
           {showPassengerBooker && (
             <div id="find-a-bus">
               <PassengerPanel
                 signedIn={Boolean(user)}
                 onRequireAuth={(reason) => openAuthPrompt(reason)}
+              />
+            </div>
+          )}
+
+          {user && activeTab === 'home' && (
+            <div id="home" className={user.role === 'PASSENGER' ? 'home-below-booker' : undefined}>
+              <HomePanel
+                user={user}
+                profile={profile}
+                unreadCount={unreadCount}
+                onNavigate={setActiveTab}
               />
             </div>
           )}
