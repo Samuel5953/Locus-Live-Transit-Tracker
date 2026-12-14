@@ -158,7 +158,7 @@ class AuthFlowIT {
                         .header("Authorization", "Bearer " + pendingAccess))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING"));
-        mockMvc.perform(get("/api/v1/fleet/buses")
+        mockMvc.perform(get("/api/v1/operator/buses")
                         .header("Authorization", "Bearer " + pendingAccess))
                 .andExpect(status().isForbidden());
 
@@ -184,7 +184,7 @@ class AuthFlowIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.companyName").value(company))
                 .andExpect(jsonPath("$.data.status").value("VERIFIED"));
-        mockMvc.perform(get("/api/v1/fleet/buses")
+        mockMvc.perform(get("/api/v1/operator/buses")
                         .header("Authorization", "Bearer " + verifiedAccess))
                 .andExpect(status().isOk());
 
@@ -213,7 +213,7 @@ class AuthFlowIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REJECTED"))
                 .andExpect(jsonPath("$.data.rejectionReason").value("Missing commercial transit permit"));
-        mockMvc.perform(get("/api/v1/fleet/buses")
+        mockMvc.perform(get("/api/v1/operator/buses")
                         .header("Authorization", "Bearer " + declinedAccess))
                 .andExpect(status().isForbidden());
     }
