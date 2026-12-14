@@ -5,29 +5,32 @@ import Navbar, { type NavItem } from './Navbar';
 const items: NavItem[] = [
   { id: 'find-a-bus', label: 'Find & book' },
   { id: 'live-fleet', label: 'Live map' },
-  { id: 'notifications', label: 'Alerts', badge: 3 },
 ];
 
 function renderNavbar(overrides: Partial<Parameters<typeof Navbar>[0]> = {}) {
   const onLogout = vi.fn();
   const onSelect = vi.fn();
+  const onOpenNotifications = vi.fn();
   render(
     <Navbar
       items={items}
       activeId="find-a-bus"
       onSelect={onSelect}
       subtitle="Passenger"
-      statusLabel="Service available"
+      statusLabel="Service offline"
       statusState="up"
       signedIn
       userLabel="Maya Patel"
       roleLabel="Passenger"
+      unreadCount={3}
+      notificationsActive={false}
+      onOpenNotifications={onOpenNotifications}
       checkingSession={false}
       onLogout={onLogout}
       {...overrides}
     />,
   );
-  return { onLogout, onSelect };
+  return { onLogout, onSelect, onOpenNotifications };
 }
 
 describe('Navbar', () => {
@@ -36,8 +39,8 @@ describe('Navbar', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders navigation items, active state and unread alert badge', () => {
-    const { onSelect } = renderNavbar();
+  it('renders navigation items, active state, user initials and notification bell', () => {
+    const { onSelect, onOpenNotifications } = renderNavbar();
 
     const primary = screen.getByRole('navigation', { name: 'Primary' });
     const bookButton = within(primary).getByRole('button', { name: 'Find & book' });
@@ -48,17 +51,21 @@ describe('Navbar', () => {
     fireEvent.click(mapButton);
     expect(onSelect).toHaveBeenCalledWith('live-fleet');
 
-    expect(within(primary).getByText('3')).toBeInTheDocument();
+    expect(screen.getByText('MP')).toBeInTheDocument();
     expect(screen.getByText('Maya Patel')).toBeInTheDocument();
+
+    const bell = screen.getByRole('button', { name: 'Notifications (3 unread)' });
+    fireEvent.click(bell);
+    expect(onOpenNotifications).toHaveBeenCalledTimes(1);
   });
 
   it('hides status pill when service is up and shows it when offline', () => {
-    renderNavbar({ statusState: 'up', statusLabel: 'Service available' });
-    expect(screen.queryByText('Service available')).not.toBeInTheDocument();
+    renderNavbar({ statusState: 'up', statusLabel: 'Service offline' });
+    expect(screen.queryByText('Service offline')).not.toBeInTheDocument();
 
     cleanup();
-    renderNavbar({ statusState: 'down', statusLabel: 'Reconnecting' });
-    expect(screen.getByText('Reconnecting')).toBeInTheDocument();
+    renderNavbar({ statusState: 'down', statusLabel: 'Service offline' });
+    expect(screen.getByText('Service offline')).toBeInTheDocument();
   });
 
   it('opens the mobile menu and closes it after choosing a destination', () => {
@@ -88,10 +95,17 @@ describe('Navbar', () => {
     expect(screen.queryByRole('navigation', { name: 'Primary menu' })).not.toBeInTheDocument();
   });
 
-  it('omits sign-out controls for signed-out visitors', () => {
-    renderNavbar({ signedIn: false, checkingSession: false, userLabel: undefined, roleLabel: undefined });
+  it('omits sign-out and notification bell for signed-out visitors', () => {
+    renderNavbar({
+      signedIn: false,
+      checkingSession: false,
+      userLabel: undefined,
+      roleLabel: undefined,
+      onOpenNotifications: undefined,
+    });
 
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     expect(screen.getByRole('navigation', { name: 'Primary menu' })).toBeInTheDocument();
   });

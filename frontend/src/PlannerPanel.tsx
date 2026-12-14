@@ -165,8 +165,7 @@ export default function PlannerPanel() {
           <p className="eyebrow">Journey planning</p>
           <h2>Multi-bus journey planner</h2>
           <p className="panel-subtitle">
-            Connect across operators and transfers. The backend builds a journey graph from
-            scheduled trips, respects transfer windows and ranks options by arrival time.
+            Find direct routes or seamless bus transfers ranked by total travel and arrival time.
           </p>
         </div>
         <button
@@ -179,7 +178,7 @@ export default function PlannerPanel() {
         </button>
       </div>
 
-      <form className="search-form" onSubmit={(event) => void handleSearch(event)}>
+      <form className="search-form search-form-swap search-form-planner" onSubmit={(event) => void handleSearch(event)}>
         <label>
           From
           <select value={originId} onChange={(event) => setOriginId(event.target.value)} required>
@@ -189,6 +188,18 @@ export default function PlannerPanel() {
             ))}
           </select>
         </label>
+        <button
+          type="button"
+          className="swap-button"
+          aria-label="Swap origin and destination"
+          title="Swap origin and destination"
+          onClick={() => {
+            setOriginId(destinationId);
+            setDestinationId(originId);
+          }}
+        >
+          ⇄
+        </button>
         <label>
           To
           <select value={destinationId} onChange={(event) => setDestinationId(event.target.value)} required>

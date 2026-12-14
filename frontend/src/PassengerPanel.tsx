@@ -370,8 +370,7 @@ export default function PassengerPanel() {
           <p className="eyebrow">Trip search</p>
           <h2>Find a bus</h2>
           <p className="panel-subtitle">
-            Search scheduled trips by stop, compare scheduled times with live distance and speed
-            estimates, and inspect the route on the map.
+            Compare departure times, live arrival estimates, and seat availability between stops.
           </p>
         </div>
         <button
@@ -384,7 +383,7 @@ export default function PassengerPanel() {
         </button>
       </div>
 
-      <form className="search-form" onSubmit={(event) => void handleSearch(event)}>
+      <form className="search-form search-form-swap" onSubmit={(event) => void handleSearch(event)}>
         <label>
           From
           <select value={originId} onChange={(event) => setOriginId(event.target.value)} required>
@@ -394,6 +393,18 @@ export default function PassengerPanel() {
             ))}
           </select>
         </label>
+        <button
+          type="button"
+          className="swap-button"
+          aria-label="Swap origin and destination"
+          title="Swap origin and destination"
+          onClick={() => {
+            setOriginId(destinationId);
+            setDestinationId(originId);
+          }}
+        >
+          ⇄
+        </button>
         <label>
           To
           <select value={destinationId} onChange={(event) => setDestinationId(event.target.value)} required>

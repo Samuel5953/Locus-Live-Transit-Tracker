@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 export interface NavItem {
   id: string;
   label: string;
-  badge?: number;
 }
 
 interface NavbarProps {
@@ -16,8 +15,23 @@ interface NavbarProps {
   signedIn: boolean;
   userLabel?: string;
   roleLabel?: string;
+  unreadCount?: number;
+  notificationsActive?: boolean;
+  onOpenNotifications?: () => void;
   checkingSession: boolean;
   onLogout: () => void;
+}
+
+function getInitials(label?: string): string {
+  if (!label) {
+    return 'SB';
+  }
+  const clean = label.split('@')[0].trim();
+  const parts = clean.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase() || 'SB';
 }
 
 export default function Navbar({
@@ -30,6 +44,9 @@ export default function Navbar({
   signedIn,
   userLabel,
   roleLabel,
+  unreadCount = 0,
+  notificationsActive = false,
+  onOpenNotifications,
   checkingSession,
   onLogout,
 }: NavbarProps) {
@@ -39,7 +56,7 @@ export default function Navbar({
 
   useEffect(() => {
     setMenuOpen(false);
-  }, [signedIn, activeId]);
+  }, [signedIn, activeId, notificationsActive]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -105,7 +122,7 @@ export default function Navbar({
           </span>
         </a>
 
-        <nav className="nav-links" aria-label="Primary">
+        <nav className="nav-dock" aria-label="Primary">
           {items.map((item) => {
             const isActive = activeId ? activeId === item.id : false;
             return (
@@ -116,12 +133,7 @@ export default function Navbar({
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleNavClick(item.id)}
               >
-                <span>{item.label}</span>
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span className="nav-badge" aria-label={`${item.badge} unread`}>
-                    {item.badge > 99 ? '99+' : item.badge}
-                  </span>
-                )}
+                {item.label}
               </button>
             );
           })}
@@ -135,14 +147,48 @@ export default function Navbar({
             </div>
           )}
 
+          {signedIn && onOpenNotifications && (
+            <button
+              type="button"
+              className={`icon-button bell-button ${notificationsActive ? 'active' : ''}`}
+              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              aria-pressed={notificationsActive}
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenNotifications();
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M15 17H5.5a1.5 1.5 0 0 1-1.2-2.4l1.3-1.7a5 5 0 0 0 1-3V9a5.4 5.4 0 0 1 10.8 0v.9a5 5 0 0 0 1 3l1.3 1.7a1.5 1.5 0 0 1-1.2 2.4H15Z"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M10 20a2 2 0 0 0 4 0"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                />
+              </svg>
+              {unreadCount > 0 && (
+                <span className="bell-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+              )}
+            </button>
+          )}
+
           {signedIn ? (
             <div className="nav-user">
-              {(userLabel || roleLabel) && (
+              <div className="user-chip">
+                <span className="user-avatar" aria-hidden="true">
+                  {getInitials(userLabel)}
+                </span>
                 <div className="nav-user-meta">
-                  {userLabel && <strong>{userLabel}</strong>}
+                  <strong>{userLabel ?? 'Account'}</strong>
                   {roleLabel && <span>{roleLabel}</span>}
                 </div>
-              )}
+              </div>
               <button type="button" className="secondary-button small" onClick={onLogout}>
                 Sign out
               </button>
@@ -173,11 +219,16 @@ export default function Navbar({
 
       {menuOpen && (
         <nav id="primary-menu" className="nav-menu" aria-label="Primary menu">
-          {signedIn && (userLabel || roleLabel) && (
+          {signedIn && (
             <div className="nav-menu-user">
-              <div>
-                <strong>{userLabel ?? 'Signed in'}</strong>
-                {roleLabel && <span>{roleLabel}</span>}
+              <div className="user-chip">
+                <span className="user-avatar" aria-hidden="true">
+                  {getInitials(userLabel)}
+                </span>
+                <div>
+                  <strong>{userLabel ?? 'Account'}</strong>
+                  {roleLabel && <span>{roleLabel}</span>}
+                </div>
               </div>
               <button
                 type="button"
@@ -202,12 +253,23 @@ export default function Navbar({
                 onClick={() => handleNavClick(item.id)}
               >
                 <span>{item.label}</span>
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span className="nav-badge">{item.badge > 99 ? '99+' : item.badge}</span>
-                )}
               </button>
             );
           })}
+          {signedIn && onOpenNotifications && (
+            <button
+              type="button"
+              className={`nav-menu-item ${notificationsActive ? 'active' : ''}`}
+              aria-current={notificationsActive ? 'page' : undefined}
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenNotifications();
+              }}
+            >
+              <span>Notifications</span>
+              {unreadCount > 0 && <span className="nav-badge">{unreadCount}</span>}
+            </button>
+          )}
         </nav>
       )}
     </header>

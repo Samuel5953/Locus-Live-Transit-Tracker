@@ -46,21 +46,21 @@ const roleLabels: Record<Role, string> = {
   PASSENGER: 'Passenger',
 };
 
-const riderHighlights = [
+const journeySteps = [
   {
-    eyebrow: 'Real-time arrivals',
-    title: 'Know when your bus arrives',
-    description: 'Follow buses on a live map with arrival estimates and instant delay alerts.',
+    step: '01',
+    title: 'Search stops & live ETAs',
+    description: 'Pick your origin, destination, and date to see upcoming buses and real-time arrival estimates.',
   },
   {
-    eyebrow: 'Easy booking',
-    title: 'Pick your seat in seconds',
-    description: 'Reserve seats for solo or group trips and board with an instant digital pass.',
+    step: '02',
+    title: 'Reserve your preferred seat',
+    description: 'Select seats from the live bus layout and confirm your booking in seconds.',
   },
   {
-    eyebrow: 'Smart routes',
-    title: 'Plan multi-bus journeys',
-    description: 'Find direct buses or smooth stop-to-stop transfers with clear fares and schedules.',
+    step: '03',
+    title: 'Board with your digital pass',
+    description: 'Show your QR boarding pass at the door and follow your bus on the live city map.',
   },
 ];
 
@@ -209,33 +209,29 @@ export default function App() {
       case 'PASSENGER':
         return [
           { id: 'find-a-bus', label: 'Find & book' },
-          { id: 'journey-planner', label: 'Plan journey' },
+          { id: 'journey-planner', label: 'Journey planner' },
           { id: 'live-fleet', label: 'Live map' },
           { id: 'trip-feedback', label: 'Feedback' },
-          { id: 'notifications', label: 'Alerts', badge: unreadCount },
         ];
       case 'DRIVER':
         return [
           { id: 'driver-dashboard', label: 'My trips' },
           { id: 'live-fleet', label: 'Live map' },
-          { id: 'notifications', label: 'Alerts', badge: unreadCount },
         ];
       case 'OPERATOR':
         return [
           { id: 'fleet-management', label: 'Fleet' },
           { id: 'operator-insights', label: 'Insights' },
           { id: 'live-fleet', label: 'Live map' },
-          { id: 'notifications', label: 'Alerts', badge: unreadCount },
         ];
       case 'ADMIN':
         return [
-          { id: 'admin-tools', label: 'Approvals & setup' },
+          { id: 'admin-tools', label: 'Approvals' },
           { id: 'live-fleet', label: 'Live map' },
-          { id: 'notifications', label: 'Alerts', badge: unreadCount },
-          { id: 'system-api', label: 'System & API' },
+          { id: 'system-api', label: 'System' },
         ];
     }
-  }, [user, unreadCount]);
+  }, [user]);
 
   function handleNavSelect(id: string) {
     if (!user) {
@@ -258,12 +254,15 @@ export default function App() {
         items={navItems}
         activeId={user ? activeTab : undefined}
         onSelect={user ? handleNavSelect : undefined}
-        subtitle={user ? `${roleLabels[user.role]} workspace` : 'Live transit & booking'}
+        subtitle={user ? `${roleLabels[user.role]} portal` : 'Live transit & booking'}
         statusLabel={state === 'loading' ? 'Connecting…' : 'Service offline'}
         statusState={statusState}
         signedIn={Boolean(user)}
         userLabel={displayName}
         roleLabel={user ? roleLabels[user.role] : undefined}
+        unreadCount={unreadCount}
+        notificationsActive={activeTab === 'notifications'}
+        onOpenNotifications={user ? () => setActiveTab('notifications') : undefined}
         checkingSession={checkingSession}
         onLogout={() => void handleLogout()}
       />
@@ -272,7 +271,7 @@ export default function App() {
         {state === 'error' && (
           <div className="notice notice-error connection-banner" role="alert">
             <div>
-              <strong>Unable to connect to Smart Bus right now.</strong>
+              <strong>Unable to reach Smart Bus right now.</strong>
               <span>{error ?? 'Please check that the service is running and try again.'}</span>
             </div>
             <button type="button" onClick={() => void loadPublic()}>
@@ -283,42 +282,80 @@ export default function App() {
 
         {!user && (
           <>
-            <section className="hero hero-compact">
-              <div>
-                <p className="eyebrow">Smart city transit</p>
-                <h1>Plan your trip, book a seat, and track your bus live.</h1>
+            <section className="landing-split" id="sign-in">
+              <div className="landing-intro">
+                <span className="hero-pill">
+                  <span className="hero-pill-dot" />
+                  Live city transit network
+                </span>
+                <h1>Move through your city, effortlessly.</h1>
                 <p className="lede">
-                  Check real-time arrivals, reserve seats with instant digital passes, and stay
-                  updated on route changes from one clean dashboard.
+                  Check live bus arrivals, plan direct or multi-bus journeys, and reserve seats
+                  with instant QR boarding passes.
                 </p>
+
+                <ul className="landing-highlights">
+                  <li>
+                    <span className="highlight-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="2" />
+                        <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+                      </svg>
+                    </span>
+                    <div>
+                      <strong>Live GPS map</strong>
+                      <span>Follow every active bus and see updated arrival times in real time.</span>
+                    </div>
+                  </li>
+                  <li>
+                    <span className="highlight-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                        <rect x="4" y="5" width="16" height="14" rx="3" stroke="currentColor" strokeWidth="2" />
+                        <path d="M8 10h8M8 14h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                      </svg>
+                    </span>
+                    <div>
+                      <strong>Instant seat booking</strong>
+                      <span>Pick your seat on the bus layout and board with a digital QR ticket.</span>
+                    </div>
+                  </li>
+                  <li>
+                    <span className="highlight-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                        <path d="M5 17 10 12l4 4 5-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                    <div>
+                      <strong>Smart multi-bus routes</strong>
+                      <span>Compare transfer options, seat comfort, and fares in one search.</span>
+                    </div>
+                  </li>
+                </ul>
               </div>
-              <div className="hero-actions">
-                <a className="primary-button hero-cta" href="#sign-in">
-                  Get started
-                </a>
-                <a className="secondary-button hero-cta" href="#features">
-                  See features
-                </a>
+
+              <div className="landing-auth">
+                {!checkingSession ? (
+                  <AuthPanel onAuthenticated={handleAuthenticated} />
+                ) : (
+                  <div className="auth-card auth-loading">
+                    <p className="eyebrow">Smart Bus</p>
+                    <h2>Checking your session…</h2>
+                  </div>
+                )}
               </div>
             </section>
-
-            {!checkingSession && (
-              <div id="sign-in">
-                <AuthPanel onAuthenticated={handleAuthenticated} />
-              </div>
-            )}
 
             <section className="section" id="features">
               <div className="section-heading">
                 <div>
-                  <p className="eyebrow">Built for everyday travel</p>
-                  <h2>Everything you need for a smoother ride</h2>
+                  <p className="eyebrow">How it works</p>
+                  <h2>From stop search to boarding in three steps</h2>
                 </div>
               </div>
               <div className="feature-grid">
-                {riderHighlights.map((item) => (
-                  <article className="panel feature-card" key={item.title}>
-                    <p className="eyebrow">{item.eyebrow}</p>
+                {journeySteps.map((item) => (
+                  <article className="panel feature-card" key={item.step}>
+                    <span className="step-number">{item.step}</span>
                     <h3>{item.title}</h3>
                     <p>{item.description}</p>
                   </article>
@@ -329,30 +366,8 @@ export default function App() {
         )}
 
         {user && (
-          <section className="session-section" id="session">
-            <div className="session-banner">
-              <div>
-                <p className="eyebrow">{roleLabels[user.role]}</p>
-                <h1>{displayName}</h1>
-                <p>
-                  {user.email}
-                  {profile && 'companyName' in profile
-                    ? ` · Reg ${profile.registrationNumber} · ${profile.status}`
-                    : ''}
-                </p>
-              </div>
-              <div className="session-actions">
-                <button
-                  type="button"
-                  className="secondary-button small"
-                  onClick={() => setActiveTab('notifications')}
-                >
-                  {unreadCount > 0 ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}` : 'All caught up'}
-                </button>
-              </div>
-            </div>
-
-            <div className="workspace-tabs" role="tablist" aria-label="Workspace sections">
+          <section className="workspace-shell" id="session">
+            <div className="mobile-tab-bar" role="tablist" aria-label="Workspace sections">
               {navItems.map((item) => {
                 const isActive = activeTab === item.id;
                 return (
@@ -364,14 +379,20 @@ export default function App() {
                     className={`workspace-tab ${isActive ? 'active' : ''}`}
                     onClick={() => setActiveTab(item.id)}
                   >
-                    <span>{item.label}</span>
-                    {item.badge !== undefined && item.badge > 0 && (
-                      <span className="nav-badge">{item.badge > 99 ? '99+' : item.badge}</span>
-                    )}
+                    {item.label}
                   </button>
                 );
               })}
             </div>
+
+            {profile && 'companyName' in profile && profile.status !== 'VERIFIED' && (
+              <div className="notice notice-info inline">
+                <span>
+                  Operator account <strong>{profile.companyName}</strong> ({profile.registrationNumber}) status:{' '}
+                  <strong>{profile.status}</strong>
+                </span>
+              </div>
+            )}
 
             {profileError && <div className="notice notice-error inline">{profileError}</div>}
 
@@ -439,8 +460,8 @@ export default function App() {
                     <Stat label="Modules" value={platform ? String(platform.modules.length) : '—'} />
                   </section>
 
-                  <section className="section">
-                    <div className="section-heading">
+                  <section className="panel">
+                    <div className="panel-title">
                       <div>
                         <p className="eyebrow">Platform services</p>
                         <h2>Active backend modules</h2>
@@ -495,7 +516,10 @@ export default function App() {
 
       <ScrollToTop />
 
-      <footer>Smart Bus · {user ? roleLabels[user.role] : 'Real-time transit & booking'}</footer>
+      <footer>
+        <span>Smart Bus</span>
+        <span>{user ? `${roleLabels[user.role]} portal` : 'Live transit & booking'}</span>
+      </footer>
     </div>
   );
 }
