@@ -65,37 +65,15 @@ public class DisruptionService {
     @Transactional
     public DisruptionResponse create(UUID userId, DisruptionRequest request) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
-        if (request.tripId() == null && request.routeId() == null) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "tripId or routeId is required");
-        }
-        if (!TYPES.contains(request.type())) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Unsupported disruption type");
-        }
-        if (request.severity() != null && !request.severity().isBlank()
-                && !SEVERITIES.contains(request.severity())) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Unsupported disruption severity");
-        }
-
-        Trip trip = null;
-        UUID routeId = request.routeId();
-        if (request.tripId() != null) {
-            trip = tripRepository.findByIdAndOperatorId(request.tripId(), operator.getId())
-                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Trip not found"));
-            routeId = trip.getRouteId();
-        } else {
-            routeRepository.findByIdAndOperatorId(request.routeId(), operator.getId())
-                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Route not found"));
-        }
+        ResolvedTarget target = validateAndResolveTarget(operator.getId(), request);
 
         Instant now = Instant.now();
         ServiceDisruption disruption = new ServiceDisruption();
         disruption.setOperatorId(operator.getId());
-        disruption.setTripId(trip == null ? null : trip.getId());
-        disruption.setRouteId(routeId);
+        disruption.setTripId(target.trip() == null ? null : target.trip().getId());
+        disruption.setRouteId(target.routeId());
         disruption.setType(request.type());
-        disruption.setSeverity(request.severity() == null || request.severity().isBlank()
-                ? "MEDIUM"
-                : request.severity());
+        disruption.setSeverity(resolveSeverity(request.severity()));
         disruption.setDescription(request.description());
         disruption.setReportedBy(userId);
         disruption.setStartsAt(request.startsAt() == null ? now : request.startsAt());
@@ -104,8 +82,33 @@ public class DisruptionService {
         disruption.setCreatedAt(now);
         disruptionRepository.saveAndFlush(disruption);
 
-        fanOut(disruption, trip);
+        fanOut(disruption, target.trip());
         auditService.record(userId, "DISRUPTION_CREATED", "SERVICE_DISRUPTION", disruption.getId(),
+                Map.of("type", disruption.getType(), "severity", disruption.getSeverity()), null);
+        return toResponse(disruption);
+    }
+
+    @Transactional
+    public DisruptionResponse update(UUID userId, UUID disruptionId, DisruptionRequest request) {
+        BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
+        ServiceDisruption disruption = disruptionRepository
+                .findByIdAndOperatorId(disruptionId, operator.getId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Disruption not found"));
+        ResolvedTarget target = validateAndResolveTarget(operator.getId(), request);
+
+        disruption.setTripId(target.trip() == null ? null : target.trip().getId());
+        disruption.setRouteId(target.routeId());
+        disruption.setType(request.type());
+        disruption.setSeverity(resolveSeverity(request.severity()));
+        disruption.setDescription(request.description());
+        if (request.startsAt() != null) {
+            disruption.setStartsAt(request.startsAt());
+        }
+        if (request.endsAt() != null) {
+            disruption.setEndsAt(request.endsAt());
+        }
+        disruptionRepository.saveAndFlush(disruption);
+        auditService.record(userId, "DISRUPTION_UPDATED", "SERVICE_DISRUPTION", disruption.getId(),
                 Map.of("type", disruption.getType(), "severity", disruption.getSeverity()), null);
         return toResponse(disruption);
     }
@@ -200,6 +203,38 @@ public class DisruptionService {
                 });
             }
         }
+    }
+
+    private ResolvedTarget validateAndResolveTarget(UUID operatorId, DisruptionRequest request) {
+        if (request.tripId() == null && request.routeId() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "tripId or routeId is required");
+        }
+        if (!TYPES.contains(request.type())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Unsupported disruption type");
+        }
+        if (request.severity() != null && !request.severity().isBlank()
+                && !SEVERITIES.contains(request.severity())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Unsupported disruption severity");
+        }
+
+        Trip trip = null;
+        UUID routeId = request.routeId();
+        if (request.tripId() != null) {
+            trip = tripRepository.findByIdAndOperatorId(request.tripId(), operatorId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Trip not found"));
+            routeId = trip.getRouteId();
+        } else {
+            routeRepository.findByIdAndOperatorId(request.routeId(), operatorId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Route not found"));
+        }
+        return new ResolvedTarget(trip, routeId);
+    }
+
+    private String resolveSeverity(String severity) {
+        return severity == null || severity.isBlank() ? "MEDIUM" : severity;
+    }
+
+    private record ResolvedTarget(Trip trip, UUID routeId) {
     }
 
     private DisruptionResponse toResponse(ServiceDisruption disruption) {

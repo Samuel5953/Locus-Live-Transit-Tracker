@@ -1808,6 +1808,18 @@ main [id] {
   margin-top: 0.25rem;
 }
 
+.fleet-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+}
+
+.fleet-form-actions .primary-button {
+  margin-top: 0;
+  flex: 1;
+}
+
 .form-hint {
   margin: 0;
   color: var(--warning-text);

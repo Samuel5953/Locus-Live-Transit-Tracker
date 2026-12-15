@@ -125,4 +125,39 @@ class DisruptionServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.NOT_FOUND));
     }
+
+    @Test
+    void updatesOwnedDisruption() {
+        UUID operatorUserId = UUID.randomUUID();
+        UUID operatorId = UUID.randomUUID();
+        UUID disruptionId = UUID.randomUUID();
+        UUID routeId = UUID.randomUUID();
+
+        BusOperator operator = new BusOperator();
+        operator.setId(operatorId);
+        ServiceDisruption disruption = new ServiceDisruption();
+        disruption.setId(disruptionId);
+        disruption.setOperatorId(operatorId);
+        disruption.setType("DELAY");
+        disruption.setSeverity("LOW");
+        disruption.setActive(true);
+
+        when(operatorContextService.requireVerifiedOperator(operatorUserId)).thenReturn(operator);
+        when(disruptionRepository.findByIdAndOperatorId(disruptionId, operatorId)).thenReturn(Optional.of(disruption));
+        when(routeRepository.findByIdAndOperatorId(routeId, operatorId)).thenReturn(Optional.of(new com.smartbus.server.fleet.domain.Route()));
+        when(disruptionRepository.saveAndFlush(any(ServiceDisruption.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DisruptionResponse updated = disruptionService.update(
+                operatorUserId,
+                disruptionId,
+                new DisruptionRequest(null, routeId, "ROUTE_CHANGE", "HIGH", "Diverted via highway", null, null));
+
+        assertThat(updated.routeId()).isEqualTo(routeId);
+        assertThat(updated.tripId()).isNull();
+        assertThat(updated.type()).isEqualTo("ROUTE_CHANGE");
+        assertThat(updated.severity()).isEqualTo("HIGH");
+        assertThat(updated.description()).isEqualTo("Diverted via highway");
+        verify(auditService).record(eq(operatorUserId), eq("DISRUPTION_UPDATED"),
+                eq("SERVICE_DISRUPTION"), eq(disruptionId), any(Map.class), eq(null));
+    }
 }

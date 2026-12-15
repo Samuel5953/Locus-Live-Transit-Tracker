@@ -336,6 +336,7 @@ class FleetFlowIT {
                                 "Test Driver",
                                 "+15550000001",
                                 "LIC-" + UUID.randomUUID(),
+                                LocalDate.now().minusYears(25),
                                 LocalDate.now()))))
                 .andExpect(status().isCreated()));
         return driver.get("id").asText();

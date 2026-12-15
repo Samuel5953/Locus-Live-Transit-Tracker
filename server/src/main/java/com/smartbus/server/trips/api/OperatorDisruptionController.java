@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,6 +43,16 @@ public class OperatorDisruptionController {
     @GetMapping
     public ApiResponse<List<DisruptionResponse>> list(@AuthenticationPrincipal UserDetails principal) {
         return ApiResponse.ok(disruptionService.listForOperator(userId(principal)));
+    }
+
+    @PutMapping("/{disruptionId}")
+    public ApiResponse<DisruptionResponse> update(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID disruptionId,
+            @Valid @RequestBody DisruptionRequest request) {
+        return ApiResponse.ok(
+                disruptionService.update(userId(principal), disruptionId, request),
+                "Disruption updated");
     }
 
     @PostMapping("/{disruptionId}/resolve")

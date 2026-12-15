@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FleetPanel from './FleetPanel';
 import {
+  createDriver,
   deleteBus,
   deleteDisruption,
   deleteDriver,
@@ -16,6 +17,13 @@ import {
   fetchSchedules,
   fetchStops,
   fetchTrips,
+  updateBus,
+  updateDisruption,
+  updateDriver,
+  updateRoute,
+  updateSchedule,
+  updateStop,
+  updateTrip,
 } from './api';
 
 vi.mock('./api', () => ({
@@ -28,12 +36,19 @@ vi.mock('./api', () => ({
   fetchOperatorDisruptions: vi.fn(),
   fetchTripSeats: vi.fn(),
   createBus: vi.fn(),
+  updateBus: vi.fn(),
   createStop: vi.fn(),
+  updateStop: vi.fn(),
   createRoute: vi.fn(),
+  updateRoute: vi.fn(),
   createDriver: vi.fn(),
+  updateDriver: vi.fn(),
   createSchedule: vi.fn(),
+  updateSchedule: vi.fn(),
   createTrip: vi.fn(),
+  updateTrip: vi.fn(),
   createDisruption: vi.fn(),
+  updateDisruption: vi.fn(),
   resolveDisruption: vi.fn(),
   deleteBus: vi.fn(),
   deleteStop: vi.fn(),
@@ -69,6 +84,15 @@ describe('FleetPanel', () => {
         longitude: 77.209,
         active: true,
       },
+      {
+        id: 'stop-2',
+        code: 'STP-002',
+        name: 'Airport',
+        address: 'Terminal 3',
+        latitude: 28.5562,
+        longitude: 77.1,
+        active: true,
+      },
     ]);
     vi.mocked(fetchRoutes).mockResolvedValue([
       {
@@ -91,7 +115,9 @@ describe('FleetPanel', () => {
         userId: 'user-1',
         email: 'driver@metro.test',
         fullName: 'Asha Verma',
+        phone: '+919999999999',
         licenseNumber: 'LIC-900',
+        dateOfBirth: '1998-05-14',
         joiningDate: '2026-01-10',
         status: 'ACTIVE',
       },
@@ -148,6 +174,14 @@ describe('FleetPanel', () => {
     vi.mocked(deleteSchedule).mockResolvedValue(undefined);
     vi.mocked(deleteTrip).mockResolvedValue(undefined);
     vi.mocked(deleteDisruption).mockResolvedValue(undefined);
+
+    vi.mocked(updateBus).mockResolvedValue({} as never);
+    vi.mocked(updateStop).mockResolvedValue({} as never);
+    vi.mocked(updateRoute).mockResolvedValue({} as never);
+    vi.mocked(updateDriver).mockResolvedValue({} as never);
+    vi.mocked(updateSchedule).mockResolvedValue({} as never);
+    vi.mocked(updateTrip).mockResolvedValue({} as never);
+    vi.mocked(updateDisruption).mockResolvedValue({} as never);
   });
 
   afterEach(() => {
@@ -164,7 +198,7 @@ describe('FleetPanel', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Stops/ }));
     expect(await screen.findByText(/STP-001 · Central Station/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     await waitFor(() => expect(deleteStop).toHaveBeenCalledWith('stop-1'));
 
@@ -197,5 +231,65 @@ describe('FleetPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     await waitFor(() => expect(deleteDisruption).toHaveBeenCalledWith('disr-1'));
+  });
+
+  it('edits all fleet resources and rejects drivers younger than 21', async () => {
+    render(<FleetPanel />);
+
+    expect(await screen.findByText('DL-01-AB-1234')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'Volvo 9800' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save bus' }));
+    await waitFor(() => expect(updateBus).toHaveBeenCalledWith('bus-1', expect.objectContaining({ model: 'Volvo 9800' })));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Stops/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Central Hub' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save stop' }));
+    await waitFor(() => expect(updateStop).toHaveBeenCalledWith('stop-1', expect.objectContaining({ name: 'Central Hub' })));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Routes/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Central Express' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save route' }));
+    await waitFor(() => expect(updateRoute).toHaveBeenCalledWith('route-1', expect.objectContaining({ name: 'Central Express' })));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Drivers/ }));
+    const tooYoungDob = new Date(Date.now() - 18 * 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'young@metro.test' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'DriverPass123!' } });
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Too Young' } });
+    fireEvent.change(screen.getByLabelText('License'), { target: { value: 'LIC-YNG' } });
+    fireEvent.change(screen.getByLabelText('Birth date (min age 21)'), { target: { value: tooYoungDob } });
+    fireEvent.change(screen.getByLabelText('Joining date'), { target: { value: '2026-12-01' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Add driver' }).closest('form')!);
+    expect(await screen.findByText('Driver must be at least 21 years old')).toBeInTheDocument();
+    expect(createDriver).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Asha K. Verma' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save driver' }));
+    await waitFor(() => expect(updateDriver).toHaveBeenCalledWith('driver-1', expect.objectContaining({
+      fullName: 'Asha K. Verma',
+      dateOfBirth: '1998-05-14',
+    })));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Schedules/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Fare'), { target: { value: '35' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
+    await waitFor(() => expect(updateSchedule).toHaveBeenCalledWith('sched-1', expect.objectContaining({ fareAmount: 35 })));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Trips/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'IN_PROGRESS' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save trip' }));
+    await waitFor(() => expect(updateTrip).toHaveBeenCalledWith('trip-1', expect.objectContaining({ status: 'IN_PROGRESS' })));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Disruptions/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Cleared soon' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save disruption' }));
+    await waitFor(() => expect(updateDisruption).toHaveBeenCalledWith('disr-1', expect.objectContaining({ description: 'Cleared soon' })));
   });
 });
