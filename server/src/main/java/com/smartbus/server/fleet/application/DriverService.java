@@ -13,6 +13,7 @@ import com.smartbus.server.identity.domain.BusOperator;
 import com.smartbus.server.identity.domain.Driver;
 import com.smartbus.server.identity.infrastructure.AppUserRepository;
 import com.smartbus.server.identity.infrastructure.DriverRepository;
+import com.smartbus.server.shared.validation.DateValidation;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -28,8 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class DriverService {
-
-    private static final int MINIMUM_DRIVER_AGE_YEARS = 21;
 
     private final DriverRepository driverRepository;
     private final AppUserRepository appUserRepository;
@@ -58,7 +57,8 @@ public class DriverService {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         String licenseNumber = request.licenseNumber().trim();
-        validateMinimumAge(request.dateOfBirth());
+        DateValidation.validateDriverBirthDate(request.dateOfBirth());
+        DateValidation.validateDriverJoiningDate(request.joiningDate(), request.dateOfBirth());
 
         if (appUserRepository.existsByEmailIgnoreCase(email)) {
             throw new BusinessException(ErrorCode.CONFLICT, "Email is already registered");
@@ -132,7 +132,8 @@ public class DriverService {
 
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         String licenseNumber = request.licenseNumber().trim();
-        validateMinimumAge(request.dateOfBirth());
+        DateValidation.validateDriverBirthDate(request.dateOfBirth());
+        DateValidation.validateDriverJoiningDate(request.joiningDate(), request.dateOfBirth());
 
         appUserRepository.findByEmailIgnoreCase(email)
                 .filter(existing -> !existing.getId().equals(driverUser.getId()))
@@ -191,18 +192,6 @@ public class DriverService {
                 driver.getId(),
                 Map.of("licenseNumber", driver.getLicenseNumber()),
                 null);
-    }
-
-    private void validateMinimumAge(LocalDate dateOfBirth) {
-        if (dateOfBirth == null) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Driver birth date is required");
-        }
-        LocalDate latestAllowedBirthDate = LocalDate.now(ZoneOffset.UTC).minusYears(MINIMUM_DRIVER_AGE_YEARS);
-        if (dateOfBirth.isAfter(latestAllowedBirthDate)) {
-            throw new BusinessException(
-                    ErrorCode.VALIDATION_FAILED,
-                    "Driver must be at least " + MINIMUM_DRIVER_AGE_YEARS + " years old");
-        }
     }
 
     private String normalizeOptional(String value) {

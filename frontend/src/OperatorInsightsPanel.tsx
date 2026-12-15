@@ -15,6 +15,12 @@ import {
   type RouteAnalytics,
   type TripAlert,
 } from './api';
+import {
+  analyticsDateBounds,
+  formatDateTime,
+  isIsoDateInBounds,
+  localDateInput,
+} from './dates';
 
 type InsightsTab = 'analytics' | 'alerts' | 'feedback' | 'lost';
 
@@ -25,29 +31,11 @@ const tabs: Array<{ id: InsightsTab; label: string }> = [
   { id: 'lost', label: 'Lost items' },
 ];
 
-function localDateInput(offsetDays = 0): string {
-  const now = new Date();
-  const shifted = new Date(now.getTime() + offsetDays * 86400000 - now.getTimezoneOffset() * 60000);
-  return shifted.toISOString().slice(0, 10);
-}
-
 function formatMoney(amount: number | null): string {
   if (amount === null || amount === undefined) {
     return '—';
   }
   return amount.toFixed(2);
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 export default function OperatorInsightsPanel() {
@@ -66,7 +54,15 @@ export default function OperatorInsightsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const dateBounds = analyticsDateBounds();
+
   const load = useCallback(async () => {
+    if (!isIsoDateInBounds(from, dateBounds.min, dateBounds.max)
+      || !isIsoDateInBounds(to, dateBounds.min, dateBounds.max)) {
+      setLoading(false);
+      setError('Analytics dates must be between 01/01/2020 and 1 year ahead');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -90,7 +86,7 @@ export default function OperatorInsightsPanel() {
     } finally {
       setLoading(false);
     }
-  }, [from, to, alertStatus]);
+  }, [from, to, alertStatus, dateBounds.min, dateBounds.max]);
 
   useEffect(() => {
     void load();
@@ -168,11 +164,23 @@ export default function OperatorInsightsPanel() {
           <div className="insights-range">
             <label>
               From
-              <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+              <input
+                type="date"
+                min={dateBounds.min}
+                max={dateBounds.max}
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+              />
             </label>
             <label>
               To
-              <input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+              <input
+                type="date"
+                min={dateBounds.min}
+                max={dateBounds.max}
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+              />
             </label>
           </div>
 

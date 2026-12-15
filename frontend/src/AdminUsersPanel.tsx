@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchAdminUsers, type AdminUsersOverview } from './api';
+import { formatDate } from './dates';
 
 type DirectoryFilter = 'ALL' | 'PASSENGER' | 'OPERATOR' | 'BUSES';
-
-function formatDate(value: string | null): string {
-  if (!value) {
-    return 'Never';
-  }
-  return new Date(value).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 function formatBusType(busType: string): string {
   return busType.replaceAll('_', ' ');
@@ -215,7 +205,7 @@ export default function AdminUsersPanel() {
                       </div>
                       <div>
                         <dt>Last login</dt>
-                        <dd>{formatDate(entry.lastLoginAt)}</dd>
+                        <dd>{formatDate(entry.lastLoginAt, 'Never')}</dd>
                       </div>
                       {entry.role === 'PASSENGER' ? (
                         <div>

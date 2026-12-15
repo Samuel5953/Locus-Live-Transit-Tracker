@@ -10,31 +10,13 @@ import {
   type TripAlert,
   type TripOccupancy,
 } from './api';
-
-function localDateInput(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-}
-
-function formatTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+import {
+  formatDateTime,
+  formatTime,
+  isIsoDateInBounds,
+  localDateInput,
+  searchDateBounds,
+} from './dates';
 
 function formatDuration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
@@ -87,6 +69,8 @@ export default function PlannerPanel() {
     void loadStops();
   }, [loadStops]);
 
+  const dateBounds = searchDateBounds();
+
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!originId || !destinationId) {
@@ -95,6 +79,10 @@ export default function PlannerPanel() {
     }
     if (originId === destinationId) {
       setError('Origin and destination must differ');
+      return;
+    }
+    if (!isIsoDateInBounds(date, dateBounds.min, dateBounds.max)) {
+      setError('Travel date cannot be in the past (must be between today and 2 years ahead)');
       return;
     }
 
@@ -211,7 +199,14 @@ export default function PlannerPanel() {
         </label>
         <label>
           Travel date
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+          <input
+            type="date"
+            min={dateBounds.min}
+            max={dateBounds.max}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            required
+          />
         </label>
         <label>
           Max transfers

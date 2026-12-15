@@ -4,6 +4,7 @@ import FleetPanel from './FleetPanel';
 import {
   createBus,
   createDriver,
+  createTrip,
   deleteBus,
   deleteDisruption,
   deleteDriver,
@@ -222,7 +223,7 @@ describe('FleetPanel', () => {
     await waitFor(() => expect(deleteSchedule).toHaveBeenCalledWith('sched-1'));
 
     fireEvent.click(screen.getByRole('tab', { name: /Trips/ }));
-    expect(await screen.findByText(/2026-12-20 · SCHEDULED/)).toBeInTheDocument();
+    expect(await screen.findByText(/20\/12\/2026 · SCHEDULED/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     await waitFor(() => expect(deleteTrip).toHaveBeenCalledWith('trip-1'));
@@ -304,5 +305,30 @@ describe('FleetPanel', () => {
 
     expect(await screen.findByText('Bus capacity must be between 1 and 75 seats')).toBeInTheDocument();
     expect(createBus).not.toHaveBeenCalled();
+  });
+
+  it('displays dates as dd/mm/yyyy and rejects unrealistic trip service years like 9999', async () => {
+    render(<FleetPanel />);
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Drivers/ }));
+    expect(screen.getByText('10/01/2026')).toBeInTheDocument();
+    expect(screen.getByText(/DOB 14\/05\/1998/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Trips/ }));
+    expect(await screen.findByText(/20\/12\/2026 · SCHEDULED/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Schedule'), { target: { value: 'sched-1' } });
+    fireEvent.change(screen.getByLabelText('Service date'), { target: { value: '9999-12-31' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Create trip' }).closest('form')!);
+
+    expect(await screen.findByText('Service date cannot be in the past (must be between today and 2 years ahead)')).toBeInTheDocument();
+    expect(createTrip).not.toHaveBeenCalled();
+
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    fireEvent.change(screen.getByLabelText('Service date'), { target: { value: yesterday } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Create trip' }).closest('form')!);
+
+    expect(await screen.findByText('Service date cannot be in the past (must be between today and 2 years ahead)')).toBeInTheDocument();
+    expect(createTrip).not.toHaveBeenCalled();
   });
 });

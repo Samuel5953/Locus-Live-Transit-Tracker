@@ -251,4 +251,35 @@ describe('PassengerPanel', () => {
     expect(qrCodes).toHaveLength(1);
     expect(screen.getByText('Seats 2, 3')).toBeInTheDocument();
   });
+
+  it('prevents searching or booking a bus on a past date', async () => {
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    vi.mocked(searchTrips).mockResolvedValue([
+      {
+        ...tripFixture,
+        serviceDate: yesterday,
+      },
+    ]);
+
+    render(<PassengerPanel signedIn />);
+
+    await screen.findAllByRole('option', { name: 'STP-1 · Central' });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'stop-1' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'stop-2' } });
+    fireEvent.change(screen.getByLabelText('Travel date'), { target: { value: yesterday } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Search trips' }).closest('form')!);
+
+    expect(await screen.findByText('Travel date cannot be in the past (must be between today and 2 years ahead)')).toBeInTheDocument();
+    expect(searchTrips).not.toHaveBeenCalled();
+
+    const today = new Date().toISOString().slice(0, 10);
+    fireEvent.change(screen.getByLabelText('Travel date'), { target: { value: today } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Search trips' }).closest('form')!);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'View route' }));
+
+    expect(await screen.findByText('Trips on past dates cannot be booked.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Past date' })).toBeDisabled();
+    expect(createBooking).not.toHaveBeenCalled();
+  });
 });

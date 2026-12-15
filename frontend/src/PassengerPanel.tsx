@@ -27,33 +27,15 @@ import {
   type TripEta,
   type TripSearchResult,
 } from './api';
+import {
+  formatDateTime,
+  formatTime,
+  isIsoDateInBounds,
+  localDateInput,
+  searchDateBounds,
+} from './dates';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-function localDateInput(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-}
 
 function formatDelay(seconds: number | null): string {
   if (seconds === null) {
@@ -148,6 +130,8 @@ export default function PassengerPanel({
     }
   }, [loadExtras, signedIn]);
 
+  const dateBounds = searchDateBounds();
+
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!originId || !destinationId) {
@@ -156,6 +140,10 @@ export default function PassengerPanel({
     }
     if (originId === destinationId) {
       setError('Origin and destination must differ');
+      return;
+    }
+    if (!isIsoDateInBounds(date, dateBounds.min, dateBounds.max)) {
+      setError('Travel date cannot be in the past (must be between today and 2 years ahead)');
       return;
     }
 
@@ -240,6 +228,10 @@ export default function PassengerPanel({
 
   async function handleBook() {
     if (!activeResult) {
+      return;
+    }
+    if (activeResult.serviceDate < localDateInput()) {
+      setError('Trips on past dates cannot be booked');
       return;
     }
     if (activeResult.hasReservedSeats && selectedSeats.length !== passengerCount) {
@@ -383,6 +375,7 @@ export default function PassengerPanel({
   const totalFare = activeResult && activeResult.fareAmount !== null
     ? activeResult.fareAmount * passengerCount
     : null;
+  const isPastTrip = Boolean(activeResult && activeResult.serviceDate < localDateInput());
   const bookingOpen = !booking
     || booking.status === 'CANCELLED'
     || booking.status === 'EXPIRED';
@@ -440,7 +433,14 @@ export default function PassengerPanel({
         </label>
         <label>
           Travel date
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+          <input
+            type="date"
+            min={dateBounds.min}
+            max={dateBounds.max}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            required
+          />
         </label>
         <button type="submit" className="primary-button" disabled={searching || loading}>
           {searching ? 'Searching' : 'Search trips'}
@@ -608,12 +608,15 @@ export default function PassengerPanel({
                     <button
                       type="button"
                       className="primary-button"
-                      disabled={bookingBusy}
+                      disabled={bookingBusy || isPastTrip}
                       onClick={() => void handleBook()}
                     >
-                      {bookingBusy ? 'Booking' : 'Create booking'}
+                      {bookingBusy ? 'Booking' : isPastTrip ? 'Past date' : 'Create booking'}
                     </button>
                   </div>
+                  {isPastTrip && (
+                    <p className="form-hint">Trips on past dates cannot be booked.</p>
+                  )}
 
                   {activeResult.hasReservedSeats && (
                     <div className="seat-picker">

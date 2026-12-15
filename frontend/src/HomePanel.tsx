@@ -23,6 +23,7 @@ import {
   type Trip,
   type UserResponse,
 } from './api';
+import { formatDate } from './dates';
 
 interface HomePanelProps {
   user: UserResponse;
@@ -262,7 +263,7 @@ export default function HomePanel({
                 {operatorProfile.createdAt && (
                   <div>
                     <dt>Submitted</dt>
-                    <dd>{new Date(operatorProfile.createdAt).toLocaleDateString()}</dd>
+                    <dd>{formatDate(operatorProfile.createdAt)}</dd>
                   </div>
                 )}
               </dl>
@@ -443,7 +444,7 @@ export default function HomePanel({
               <article className="fleet-item" key={trip.id}>
                 <div>
                   <strong>{trip.routeCode ?? 'Route'} · {trip.routeName ?? 'Scheduled trip'}</strong>
-                  <span>{trip.serviceDate} · {trip.busRegistration ?? 'Bus'}</span>
+                  <span>{formatDate(trip.serviceDate)} · {trip.busRegistration ?? 'Bus'}</span>
                 </div>
                 <div className="fleet-meta">
                   <span className={`chip ${trip.status === 'IN_PROGRESS' ? 'chip-on' : ''}`}>

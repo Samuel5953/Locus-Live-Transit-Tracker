@@ -43,6 +43,13 @@ import {
   type Seat,
   type Trip,
 } from './api';
+import {
+  driverBirthDateBounds,
+  driverJoiningDateBounds,
+  formatDate,
+  isIsoDateInBounds,
+  tripServiceDateBounds,
+} from './dates';
 
 type FleetTab = 'buses' | 'stops' | 'routes' | 'drivers' | 'schedules' | 'trips' | 'disruptions';
 
@@ -67,7 +74,6 @@ const disruptionSeverities: DisruptionSeverity[] = ['LOW', 'MEDIUM', 'HIGH'];
 const driverStatuses = ['ACTIVE', 'SUSPENDED', 'INACTIVE'];
 const tripStatuses = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 const busTypes: BusType[] = ['AC_SEATER', 'NON_AC_SEATER', 'AC_SLEEPER', 'NON_AC_SLEEPER'];
-const MINIMUM_DRIVER_AGE_YEARS = 21;
 const MAX_BUS_CAPACITY = 75;
 
 function field(form: FormData, name: string): string {
@@ -81,20 +87,6 @@ function routeLabel(route: Route): string {
 function scheduleLabel(schedule: Schedule, routes: Route[]): string {
   const route = routes.find((item) => item.id === schedule.routeId);
   return `${schedule.departureTime.slice(0, 5)} · ${route ? routeLabel(route) : schedule.routeId}`;
-}
-
-function maxDriverBirthDate(): string {
-  const today = new Date();
-  const cutoff = new Date(Date.UTC(
-    today.getUTCFullYear() - MINIMUM_DRIVER_AGE_YEARS,
-    today.getUTCMonth(),
-    today.getUTCDate(),
-  ));
-  return cutoff.toISOString().slice(0, 10);
-}
-
-function isDriverAtLeastMinimumAge(dateOfBirth: string): boolean {
-  return Boolean(dateOfBirth) && dateOfBirth <= maxDriverBirthDate();
 }
 
 interface FleetCardProps {
@@ -308,7 +300,9 @@ export default function FleetPanel() {
     }
   }
 
-  const maxBirthDate = maxDriverBirthDate();
+  const birthBounds = driverBirthDateBounds();
+  const joiningBounds = driverJoiningDateBounds();
+  const serviceBounds = tripServiceDateBounds();
 
   return (
     <section className="panel fleet-panel">
@@ -808,8 +802,17 @@ export default function FleetPanel() {
               const form = event.currentTarget;
               const data = new FormData(form);
               const dateOfBirth = field(data, 'dateOfBirth');
-              if (!isDriverAtLeastMinimumAge(dateOfBirth)) {
-                setError(`Driver must be at least ${MINIMUM_DRIVER_AGE_YEARS} years old`);
+              if (!isIsoDateInBounds(dateOfBirth, birthBounds.min, birthBounds.max)) {
+                setError(
+                  dateOfBirth > birthBounds.max
+                    ? 'Driver must be at least 21 years old'
+                    : 'Driver birth date cannot be more than 100 years ago',
+                );
+                return;
+              }
+              const joiningDate = field(data, 'joiningDate');
+              if (!isIsoDateInBounds(joiningDate, joiningBounds.min, joiningBounds.max)) {
+                setError('Joining date must be between 01/01/1950 and 1 year from today');
                 return;
               }
               const password = field(data, 'password');
@@ -823,7 +826,7 @@ export default function FleetPanel() {
                     phone: field(data, 'phone'),
                     licenseNumber: field(data, 'licenseNumber'),
                     dateOfBirth,
-                    joiningDate: field(data, 'joiningDate'),
+                    joiningDate,
                     status: field(data, 'status') || editingDriver.status,
                   }),
                   'Driver updated',
@@ -838,7 +841,7 @@ export default function FleetPanel() {
                 phone: field(data, 'phone'),
                 licenseNumber: field(data, 'licenseNumber'),
                 dateOfBirth,
-                joiningDate: field(data, 'joiningDate'),
+                joiningDate,
               }), 'Driver account created');
             }}
           >
@@ -895,7 +898,8 @@ export default function FleetPanel() {
               <input
                 name="dateOfBirth"
                 type="date"
-                max={maxBirthDate}
+                min={birthBounds.min}
+                max={birthBounds.max}
                 required
                 defaultValue={editingDriver?.dateOfBirth ?? ''}
               />
@@ -905,6 +909,8 @@ export default function FleetPanel() {
               <input
                 name="joiningDate"
                 type="date"
+                min={joiningBounds.min}
+                max={joiningBounds.max}
                 required
                 defaultValue={editingDriver?.joiningDate ?? ''}
               />
@@ -957,7 +963,7 @@ export default function FleetPanel() {
                 )}
                 meta={(
                   <>
-                    <span>{driver.joiningDate ?? 'No joining date'}</span>
+                    <span>{driver.joiningDate ? formatDate(driver.joiningDate) : 'No joining date'}</span>
                     <span className={driver.status === 'ACTIVE' ? 'chip chip-on' : 'chip'}>{driver.status}</span>
                   </>
                 )}
@@ -965,7 +971,7 @@ export default function FleetPanel() {
                 <strong>{driver.fullName}</strong>
                 <span>
                   {driver.email} · {driver.licenseNumber}
-                  {driver.dateOfBirth ? ` · DOB ${driver.dateOfBirth}` : ''}
+                  {driver.dateOfBirth ? ` · DOB ${formatDate(driver.dateOfBirth)}` : ''}
                 </span>
               </FleetCard>
             ))}
@@ -1134,9 +1140,17 @@ export default function FleetPanel() {
               event.preventDefault();
               const form = event.currentTarget;
               const data = new FormData(form);
+              const serviceDate = field(data, 'serviceDate');
+              if (
+                (!editingTrip || serviceDate !== editingTrip.serviceDate)
+                && !isIsoDateInBounds(serviceDate, serviceBounds.min, serviceBounds.max)
+              ) {
+                setError('Service date cannot be in the past (must be between today and 2 years ahead)');
+                return;
+              }
               const basePayload = {
                 scheduleId: field(data, 'scheduleId'),
-                serviceDate: field(data, 'serviceDate'),
+                serviceDate,
                 driverId: field(data, 'driverId') || null,
               };
               if (editingTrip) {
@@ -1169,6 +1183,10 @@ export default function FleetPanel() {
               <input
                 name="serviceDate"
                 type="date"
+                min={editingTrip && editingTrip.serviceDate < serviceBounds.min
+                  ? editingTrip.serviceDate
+                  : serviceBounds.min}
+                max={serviceBounds.max}
                 required
                 defaultValue={editingTrip?.serviceDate ?? ''}
               />
@@ -1210,7 +1228,7 @@ export default function FleetPanel() {
                 busyKey={busyKey}
                 saving={saving}
                 isEditing={editingTrip?.id === trip.id}
-                confirmText={`Delete trip on ${trip.serviceDate} and all its seats, bookings, and tracking data?`}
+                confirmText={`Delete trip on ${formatDate(trip.serviceDate)} and all its seats, bookings, and tracking data?`}
                 onEdit={() => {
                   setConfirmKey(null);
                   setEditingTrip(trip);
@@ -1240,7 +1258,7 @@ export default function FleetPanel() {
                   </button>
                 )}
               >
-                <strong>{trip.serviceDate} · {trip.status}</strong>
+                <strong>{formatDate(trip.serviceDate)} · {trip.status}</strong>
                 <span>{trip.seatCount} seats · GPS {trip.gpsStatus}</span>
               </FleetCard>
             ))}
@@ -1306,7 +1324,7 @@ export default function FleetPanel() {
                   <option value="" disabled>Select trip</option>
                   {trips.map((trip) => (
                     <option key={trip.id} value={trip.id}>
-                      {trip.serviceDate} · {trip.status} · {trip.id.slice(0, 8)}
+                      {formatDate(trip.serviceDate)} · {trip.status} · {trip.id.slice(0, 8)}
                     </option>
                   ))}
                 </select>

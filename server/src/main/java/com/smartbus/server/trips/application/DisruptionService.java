@@ -10,6 +10,7 @@ import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
 import com.smartbus.server.identity.infrastructure.DriverRepository;
 import com.smartbus.server.notifications.application.NotificationService;
+import com.smartbus.server.shared.validation.DateValidation;
 import com.smartbus.server.trips.api.dto.DisruptionRequest;
 import com.smartbus.server.trips.api.dto.DisruptionResponse;
 import com.smartbus.server.trips.domain.ServiceDisruption;
@@ -17,6 +18,8 @@ import com.smartbus.server.trips.domain.Trip;
 import com.smartbus.server.trips.infrastructure.ServiceDisruptionRepository;
 import com.smartbus.server.trips.infrastructure.TripRepository;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -66,6 +69,11 @@ public class DisruptionService {
     public DisruptionResponse create(UUID userId, DisruptionRequest request) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         ResolvedTarget target = validateAndResolveTarget(operator.getId(), request);
+        if (target.trip() != null
+                && target.trip().getServiceDate() != null
+                && target.trip().getServiceDate().isBefore(LocalDate.now(ZoneOffset.UTC))) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Cannot create a disruption for a past trip");
+        }
 
         Instant now = Instant.now();
         ServiceDisruption disruption = new ServiceDisruption();
@@ -216,6 +224,7 @@ public class DisruptionService {
                 && !SEVERITIES.contains(request.severity())) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Unsupported disruption severity");
         }
+        DateValidation.validateDisruptionWindow(request.startsAt(), request.endsAt());
 
         Trip trip = null;
         UUID routeId = request.routeId();

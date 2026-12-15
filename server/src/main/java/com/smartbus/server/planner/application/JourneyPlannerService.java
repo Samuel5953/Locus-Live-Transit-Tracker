@@ -21,6 +21,7 @@ import com.smartbus.server.planner.domain.JourneyLeg;
 import com.smartbus.server.planner.domain.JourneyPath;
 import com.smartbus.server.planner.domain.RouteLine;
 import com.smartbus.server.planner.domain.StopCall;
+import com.smartbus.server.shared.validation.DateValidation;
 import com.smartbus.server.trips.domain.Trip;
 import com.smartbus.server.trips.infrastructure.SeatInventoryRepository;
 import com.smartbus.server.trips.infrastructure.TripRepository;
@@ -100,6 +101,7 @@ public class JourneyPlannerService {
                     "Origin and destination stops must differ");
         }
 
+        DateValidation.validateSearchDate(date);
         LocalDate serviceDate = date == null ? LocalDate.now() : date;
         List<Route> routes = routeRepository.findAll().stream()
                 .filter(Route::isActive)

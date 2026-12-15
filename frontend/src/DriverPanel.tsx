@@ -14,15 +14,9 @@ import {
   type OfflineValidation,
   type VerifyTicketResult,
 } from './api';
+import { formatDate, formatTime } from './dates';
 
 const OFFLINE_QUEUE_KEY = 'smartbus.offlineTickets';
-
-function formatTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
 
 function loadOfflineQueue(): OfflineValidation[] {
   const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
@@ -309,7 +303,7 @@ export default function DriverPanel() {
               <div>
                 <strong>{trip.routeCode ?? 'Route'} · {trip.routeName ?? 'Unnamed route'}</strong>
                 <span>
-                  {trip.serviceDate} · {formatTime(trip.plannedDeparture)}–{formatTime(trip.plannedArrival)}
+                  {formatDate(trip.serviceDate)} · {formatTime(trip.plannedDeparture)}–{formatTime(trip.plannedArrival)}
                   {' · '}{trip.busRegistration ?? 'Bus'}
                 </span>
               </div>
@@ -400,7 +394,7 @@ export default function DriverPanel() {
               <option value="" disabled>Select trip</option>
               {trips.map((trip) => (
                 <option key={trip.id} value={trip.id}>
-                  {trip.routeCode ?? 'Route'} · {trip.serviceDate} · {trip.status}
+                  {trip.routeCode ?? 'Route'} · {formatDate(trip.serviceDate)} · {trip.status}
                 </option>
               ))}
             </select>

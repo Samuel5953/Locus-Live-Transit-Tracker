@@ -28,6 +28,7 @@ import com.smartbus.server.passenger.api.dto.ScheduleDetailResponse;
 import com.smartbus.server.passenger.api.dto.StopSummaryResponse;
 import com.smartbus.server.passenger.api.dto.TripEtaResponse;
 import com.smartbus.server.passenger.api.dto.TripSearchResultResponse;
+import com.smartbus.server.shared.validation.DateValidation;
 import com.smartbus.server.trips.domain.GpsLocation;
 import com.smartbus.server.trips.domain.Trip;
 import com.smartbus.server.trips.infrastructure.GpsLocationRepository;
@@ -111,6 +112,7 @@ public class PassengerDiscoveryService {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED,
                     "Origin and destination stops must differ");
         }
+        DateValidation.validateSearchDate(date);
         LocalDate serviceDate = date == null ? LocalDate.now() : date;
 
         Map<UUID, RouteStop> originByRoute = routeStopRepository.findAllByStopId(originStopId).stream()

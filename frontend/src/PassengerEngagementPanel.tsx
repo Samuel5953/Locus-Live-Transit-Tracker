@@ -10,18 +10,7 @@ import {
   type Feedback,
   type LostItem,
 } from './api';
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+import { formatDateTime } from './dates';
 
 export default function PassengerEngagementPanel() {
   const [bookings, setBookings] = useState<Booking[]>([]);

@@ -15,6 +15,7 @@ import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
 import com.smartbus.server.identity.domain.Driver;
 import com.smartbus.server.identity.infrastructure.DriverRepository;
+import com.smartbus.server.shared.validation.DateValidation;
 import com.smartbus.server.trips.domain.SeatInventory;
 import com.smartbus.server.trips.domain.Trip;
 import com.smartbus.server.trips.infrastructure.SeatInventoryRepository;
@@ -62,6 +63,7 @@ public class TripService {
     @Transactional
     public TripResponse create(UUID userId, TripRequest request) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
+        DateValidation.validateTripServiceDate(request.serviceDate());
         Schedule schedule = scheduleRepository.findByIdAndOperatorId(request.scheduleId(), operator.getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Schedule not found"));
         if (!schedule.isActive()) {
@@ -136,6 +138,9 @@ public class TripService {
     public TripResponse update(UUID userId, UUID tripId, TripUpdateRequest request) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         Trip trip = findTrip(operator.getId(), tripId);
+        if (trip.getServiceDate() == null || !request.serviceDate().equals(trip.getServiceDate())) {
+            DateValidation.validateTripServiceDate(request.serviceDate());
+        }
 
         Schedule schedule = scheduleRepository.findByIdAndOperatorId(request.scheduleId(), operator.getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Schedule not found"));

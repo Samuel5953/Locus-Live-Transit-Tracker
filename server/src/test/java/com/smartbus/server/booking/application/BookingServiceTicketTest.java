@@ -1,5 +1,8 @@
 package com.smartbus.server.booking.application;
 
+import com.smartbus.common.error.BusinessException;
+import com.smartbus.common.error.ErrorCode;
+import com.smartbus.server.booking.api.dto.BookingRequest;
 import com.smartbus.server.booking.api.dto.BookingResponse;
 import com.smartbus.server.booking.domain.Booking;
 import com.smartbus.server.booking.domain.BookingSeat;
@@ -23,6 +26,8 @@ import com.smartbus.server.trips.infrastructure.SeatInventoryRepository;
 import com.smartbus.server.trips.infrastructure.TripRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +38,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
@@ -153,6 +159,39 @@ class BookingServiceTicketTest {
         ArgumentCaptor<Ticket> ticketCaptor = ArgumentCaptor.forClass(Ticket.class);
         verify(ticketRepository, atLeastOnce()).saveAndFlush(ticketCaptor.capture());
         assertThat(ticketCaptor.getAllValues().stream().map(Ticket::getId).distinct().count()).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsBookingWhenTripDateIsInThePast() {
+        TicketSigningService signingService = new TicketSigningService("", "");
+        TicketQrCodec qrCodec = new TicketQrCodec();
+        BookingService bookingService = new BookingService(
+                bookingRepository, bookingSeatRepository, ticketRepository, tripRepository,
+                routeRepository, routeStopRepository, scheduleRepository, busRepository,
+                busStopRepository, seatInventoryRepository, appUserRepository,
+                auditService, signingService, qrCodec, 300, 6);
+
+        UUID userId = UUID.randomUUID();
+        UUID tripId = UUID.randomUUID();
+        AppUser user = new AppUser();
+        user.setId(userId);
+        Trip pastTrip = new Trip();
+        pastTrip.setId(tripId);
+        pastTrip.setStatus("SCHEDULED");
+        pastTrip.setServiceDate(LocalDate.now(ZoneOffset.UTC).minusDays(1));
+
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(tripRepository.findById(tripId)).thenReturn(Optional.of(pastTrip));
+
+        assertThatThrownBy(() -> bookingService.create(
+                userId,
+                new BookingRequest(tripId, UUID.randomUUID(), UUID.randomUUID(), 1, List.of("1"))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException business = (BusinessException) ex;
+                    assertThat(business.code()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(business.getMessage()).contains("past date");
+                });
     }
 
     private BookingSeat seat(UUID bookingId, UUID tripId, String seatNumber) {

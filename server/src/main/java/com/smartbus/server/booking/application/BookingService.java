@@ -34,6 +34,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -113,6 +115,9 @@ public class BookingService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Trip not found"));
         if (!BOOKABLE_STATUSES.contains(trip.getStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "Trip is not bookable");
+        }
+        if (trip.getServiceDate() != null && trip.getServiceDate().isBefore(LocalDate.now(ZoneOffset.UTC))) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Cannot book a trip on a past date");
         }
         Route route = routeRepository.findById(trip.getRouteId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Route not found"));

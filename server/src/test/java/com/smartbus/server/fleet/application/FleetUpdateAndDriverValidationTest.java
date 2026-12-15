@@ -6,6 +6,7 @@ import com.smartbus.server.fleet.api.dto.BusRequest;
 import com.smartbus.server.fleet.api.dto.DriverRequest;
 import com.smartbus.server.fleet.api.dto.DriverResponse;
 import com.smartbus.server.fleet.api.dto.DriverUpdateRequest;
+import com.smartbus.server.fleet.api.dto.TripRequest;
 import com.smartbus.server.fleet.api.dto.TripResponse;
 import com.smartbus.server.fleet.api.dto.TripUpdateRequest;
 import com.smartbus.server.fleet.domain.Bus;
@@ -231,7 +232,8 @@ class FleetUpdateAndDriverValidationTest {
         when(scheduleRepository.findByIdAndOperatorId(scheduleId, operatorId)).thenReturn(Optional.of(schedule));
         when(busRepository.findByIdAndOperatorId(busId, operatorId)).thenReturn(Optional.of(bus));
         when(driverRepository.findByIdAndOperatorId(driverId, operatorId)).thenReturn(Optional.of(driver));
-        when(tripRepository.findByScheduleIdAndServiceDate(scheduleId, LocalDate.of(2026, 12, 22)))
+        LocalDate futureDate = LocalDate.now(ZoneOffset.UTC).plusDays(7);
+        when(tripRepository.findByScheduleIdAndServiceDate(scheduleId, futureDate))
                 .thenReturn(Optional.empty());
         when(tripRepository.saveAndFlush(any(Trip.class))).thenAnswer(inv -> inv.getArgument(0));
         when(seatInventoryRepository.countByTripId(tripId)).thenReturn(40L);
@@ -239,12 +241,27 @@ class FleetUpdateAndDriverValidationTest {
         TripResponse updated = tripService.update(
                 userId,
                 tripId,
-                new TripUpdateRequest(scheduleId, LocalDate.of(2026, 12, 22), driverId, "IN_PROGRESS"));
+                new TripUpdateRequest(scheduleId, futureDate, driverId, "IN_PROGRESS"));
 
-        assertThat(updated.serviceDate()).isEqualTo(LocalDate.of(2026, 12, 22));
+        assertThat(updated.serviceDate()).isEqualTo(futureDate);
         assertThat(updated.driverId()).isEqualTo(driverId);
         assertThat(updated.status()).isEqualTo("IN_PROGRESS");
         verify(auditService).record(eq(userId), eq("TRIP_UPDATED"), eq("TRIP"), eq(tripId), any(), eq(null));
+    }
+
+    @Test
+    void rejectsCreatingTripInThePast() {
+        stubVerifiedOperator();
+        TripService tripService = new TripService(
+                tripRepository, scheduleRepository, busRepository, driverRepository, seatInventoryRepository,
+                operatorContextService, fleetCleanupHelper, auditService);
+        LocalDate yesterday = LocalDate.now(ZoneOffset.UTC).minusDays(1);
+
+        assertThatThrownBy(() -> tripService.create(
+                userId,
+                new TripRequest(UUID.randomUUID(), yesterday, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }
 
     @Test
