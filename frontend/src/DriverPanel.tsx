@@ -437,7 +437,9 @@ export default function DriverPanel() {
             <strong>{verifyResult.result} · {verifyResult.message}</strong>
             <span>
               {verifyResult.passengerName ?? 'Unknown passenger'}
-              {verifyResult.seatNumber ? ` · Seat ${verifyResult.seatNumber}` : ''}
+              {verifyResult.seatNumber
+                ? ` · Seat${verifyResult.seatNumber.includes(',') ? 's' : ''} ${verifyResult.seatNumber}`
+                : ''}
               {' · '}{new Date(verifyResult.verifiedAt).toLocaleTimeString()}
             </span>
           </div>

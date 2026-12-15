@@ -232,7 +232,7 @@ export default function PassengerPanel({
         return current.filter((seat) => seat !== seatNumber);
       }
       if (current.length >= passengerCount) {
-        return current;
+        return [...current.slice(1), seatNumber];
       }
       return [...current, seatNumber];
     });
@@ -285,7 +285,7 @@ export default function PassengerPanel({
       await sandboxConfirm(checkout.paymentId, 'SUCCEEDED');
       const confirmed = await fetchBooking(booking.bookingId);
       setBooking(confirmed);
-      setNotice(`Payment received. Booking ${confirmed.reference} confirmed with QR tickets.`);
+      setNotice(`Payment received. Booking ${confirmed.reference} confirmed with your QR ticket.`);
       if (activeResult.hasReservedSeats) {
         await refreshSeats(activeResult.tripId);
       }
@@ -666,22 +666,30 @@ export default function PassengerPanel({
                     )}
                   </div>
 
-                  {booking.status === 'CONFIRMED' && booking.tickets.length > 0 && (
-                    <div className="ticket-list">
-                      {booking.tickets.map((ticket) => (
-                        <div className="ticket-card" key={ticket.ticketId}>
-                          {ticket.qrCode
-                            ? <TicketQr value={ticket.qrCode} />
+                  {booking.status === 'CONFIRMED' && booking.tickets.length > 0 && (() => {
+                    const primaryTicket = booking.tickets[0];
+                    const seatLabel = booking.tickets.length > 1
+                      ? booking.tickets.map((ticket) => ticket.seatNumber).filter(Boolean).join(', ')
+                      : primaryTicket.seatNumber ?? booking.seats.map((seat) => seat.seatNumber).join(', ');
+                    return (
+                      <div className="ticket-list">
+                        <div className="ticket-card" key={primaryTicket.ticketId}>
+                          {primaryTicket.qrCode
+                            ? <TicketQr value={primaryTicket.qrCode} />
                             : <span className="qr-fallback">QR unavailable</span>}
                           <div className="ticket-meta">
-                            <strong>{ticket.passengerName}</strong>
-                            <span>{ticket.seatNumber ? `Seat ${ticket.seatNumber}` : 'General seating'}</span>
-                            <span>{ticket.status} · expires {formatDateTime(ticket.expiresAt)}</span>
+                            <strong>{primaryTicket.passengerName}</strong>
+                            <span>
+                              {seatLabel
+                                ? `Seat${seatLabel.includes(',') ? 's' : ''} ${seatLabel}`
+                                : `General seating · ${booking.passengerCount} passenger${booking.passengerCount === 1 ? '' : 's'}`}
+                            </span>
+                            <span>{primaryTicket.status} · expires {formatDateTime(primaryTicket.expiresAt)}</span>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="booking-actions">
                     {booking.status === 'PENDING_PAYMENT' && (

@@ -26,7 +26,7 @@ public class Ticket {
     @Column(name = "passenger_name", nullable = false, length = 150)
     private String passengerName;
 
-    @Column(name = "seat_number", length = 10)
+    @Column(name = "seat_number", length = 120)
     private String seatNumber;
 
     @Column(name = "boarding_stop_id", nullable = false)
