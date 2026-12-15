@@ -1,10 +1,15 @@
 package com.smartbus.server.tracking.api;
 
 import com.smartbus.common.web.ApiResponse;
+import com.smartbus.server.tracking.api.dto.DriverGrievanceRequest;
+import com.smartbus.server.tracking.api.dto.DriverGrievanceResponse;
+import com.smartbus.server.tracking.api.dto.DriverLeaveRequestDto;
+import com.smartbus.server.tracking.api.dto.DriverLeaveResponse;
 import com.smartbus.server.tracking.api.dto.DriverProfileResponse;
 import com.smartbus.server.tracking.api.dto.DriverTripResponse;
 import com.smartbus.server.tracking.api.dto.LocationRequest;
 import com.smartbus.server.tracking.api.dto.LocationResponse;
+import com.smartbus.server.tracking.application.DriverPortalRequestService;
 import com.smartbus.server.tracking.application.DriverTripService;
 import com.smartbus.server.tracking.application.TrackingService;
 import jakarta.validation.Valid;
@@ -29,10 +34,15 @@ public class DriverController {
 
     private final DriverTripService driverTripService;
     private final TrackingService trackingService;
+    private final DriverPortalRequestService portalRequestService;
 
-    public DriverController(DriverTripService driverTripService, TrackingService trackingService) {
+    public DriverController(
+            DriverTripService driverTripService,
+            TrackingService trackingService,
+            DriverPortalRequestService portalRequestService) {
         this.driverTripService = driverTripService;
         this.trackingService = trackingService;
+        this.portalRequestService = portalRequestService;
     }
 
     @GetMapping("/profile")
@@ -80,6 +90,39 @@ public class DriverController {
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID id) {
         return ApiResponse.ok(trackingService.history(userId(principal), id));
+    }
+
+    @GetMapping("/leaves")
+    public ApiResponse<List<DriverLeaveResponse>> leaves(@AuthenticationPrincipal UserDetails principal) {
+        return ApiResponse.ok(portalRequestService.listDriverLeaves(userId(principal)));
+    }
+
+    @PostMapping("/leaves")
+    public ResponseEntity<ApiResponse<DriverLeaveResponse>> requestLeave(
+            @AuthenticationPrincipal UserDetails principal,
+            @Valid @RequestBody DriverLeaveRequestDto request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(portalRequestService.requestLeave(userId(principal), request), "Leave request submitted"));
+    }
+
+    @PostMapping("/leaves/{id}/cancel")
+    public ApiResponse<DriverLeaveResponse> cancelLeave(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID id) {
+        return ApiResponse.ok(portalRequestService.cancelDriverLeave(userId(principal), id), "Leave request cancelled");
+    }
+
+    @GetMapping("/grievances")
+    public ApiResponse<List<DriverGrievanceResponse>> grievances(@AuthenticationPrincipal UserDetails principal) {
+        return ApiResponse.ok(portalRequestService.listDriverGrievances(userId(principal)));
+    }
+
+    @PostMapping("/grievances")
+    public ResponseEntity<ApiResponse<DriverGrievanceResponse>> submitGrievance(
+            @AuthenticationPrincipal UserDetails principal,
+            @Valid @RequestBody DriverGrievanceRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(portalRequestService.submitGrievance(userId(principal), request), "Grievance submitted"));
     }
 
     private UUID userId(UserDetails principal) {

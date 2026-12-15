@@ -737,6 +737,101 @@ export function sendDriverLocation(tripId: string, payload: LocationPayload): Pr
   return operatorPost<unknown>(`/api/v1/driver/trips/${tripId}/location`, payload);
 }
 
+export interface DriverLeave {
+  id: string;
+  driverId: string;
+  driverName: string | null;
+  driverEmail: string | null;
+  licenseNumber: string | null;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | string;
+  operatorNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface DriverLeavePayload {
+  startDate: string;
+  endDate: string;
+  reason: string;
+}
+
+export type GrievanceCategory =
+  | 'SCHEDULE_ISSUE'
+  | 'VEHICLE_CONDITION'
+  | 'ROUTE_HAZARD'
+  | 'PASSENGER_ISSUE'
+  | 'OTHER';
+
+export interface DriverGrievance {
+  id: string;
+  driverId: string;
+  driverName: string | null;
+  driverEmail: string | null;
+  tripId: string;
+  routeCode: string | null;
+  routeName: string | null;
+  serviceDate: string | null;
+  category: GrievanceCategory | string;
+  subject: string;
+  description: string;
+  status: 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | string;
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface DriverGrievancePayload {
+  tripId: string;
+  category: GrievanceCategory;
+  subject: string;
+  description: string;
+}
+
+export function fetchDriverLeaves(): Promise<DriverLeave[]> {
+  return operatorGet<DriverLeave[]>('/api/v1/driver/leaves');
+}
+
+export function requestDriverLeave(payload: DriverLeavePayload): Promise<DriverLeave> {
+  return operatorPost<DriverLeave>('/api/v1/driver/leaves', payload);
+}
+
+export function cancelDriverLeave(leaveId: string): Promise<DriverLeave> {
+  return operatorPost<DriverLeave>(`/api/v1/driver/leaves/${leaveId}/cancel`, {});
+}
+
+export function fetchDriverGrievances(): Promise<DriverGrievance[]> {
+  return operatorGet<DriverGrievance[]>('/api/v1/driver/grievances');
+}
+
+export function submitDriverGrievance(payload: DriverGrievancePayload): Promise<DriverGrievance> {
+  return operatorPost<DriverGrievance>('/api/v1/driver/grievances', payload);
+}
+
+export function fetchOperatorLeaves(): Promise<DriverLeave[]> {
+  return operatorGet<DriverLeave[]>('/api/v1/operator/leaves');
+}
+
+export function decideOperatorLeave(
+  leaveId: string,
+  payload: { status: 'APPROVED' | 'REJECTED'; note?: string },
+): Promise<DriverLeave> {
+  return operatorPost<DriverLeave>(`/api/v1/operator/leaves/${leaveId}/decision`, payload);
+}
+
+export function fetchOperatorGrievances(): Promise<DriverGrievance[]> {
+  return operatorGet<DriverGrievance[]>('/api/v1/operator/grievances');
+}
+
+export function updateOperatorGrievanceStatus(
+  grievanceId: string,
+  payload: { status: 'IN_REVIEW' | 'RESOLVED'; note?: string },
+): Promise<DriverGrievance> {
+  return operatorPost<DriverGrievance>(`/api/v1/operator/grievances/${grievanceId}/status`, payload);
+}
+
 export function fetchLiveTrips(): Promise<LiveTrip[]> {
   return operatorGet<LiveTrip[]>('/api/v1/tracking/live');
 }

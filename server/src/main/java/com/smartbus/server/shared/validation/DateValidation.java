@@ -111,4 +111,22 @@ public final class DateValidation {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Disruption end time cannot precede start time");
         }
     }
+
+    public static void validateLeaveRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Leave start and end dates are required");
+        }
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate latest = today.plusYears(1);
+        if (startDate.isBefore(today) || endDate.isAfter(latest)) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "Leave dates must be between today and 1 year ahead");
+        }
+        if (endDate.isBefore(startDate)) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "Leave end date cannot be before start date");
+        }
+    }
 }

@@ -118,3 +118,10 @@ export function analyticsDateBounds(): { min: string; max: string } {
     max: shiftUtcYears(1),
   };
 }
+
+export function leaveDateBounds(): { min: string; max: string } {
+  return {
+    min: localDateInput(),
+    max: shiftUtcYears(1),
+  };
+}

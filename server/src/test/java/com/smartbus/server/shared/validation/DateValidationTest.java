@@ -37,6 +37,12 @@ class DateValidationTest {
                 Instant.parse("1800-01-01T00:00:00Z"), null));
         assertValidationError(() -> DateValidation.validateDisruptionWindow(
                 Instant.now().minusSeconds(3600), null));
+        assertValidationError(() -> DateValidation.validateLeaveRange(yesterday, LocalDate.now(ZoneOffset.UTC)));
+        assertValidationError(() -> DateValidation.validateLeaveRange(
+                LocalDate.now(ZoneOffset.UTC), year9999));
+        assertValidationError(() -> DateValidation.validateLeaveRange(
+                LocalDate.now(ZoneOffset.UTC).plusDays(5),
+                LocalDate.now(ZoneOffset.UTC).plusDays(2)));
     }
 
     @Test
@@ -51,6 +57,7 @@ class DateValidationTest {
             DateValidation.validateSearchDate(today.plusDays(14));
             DateValidation.validateAnalyticsRange(today.minusDays(29), today);
             DateValidation.validateDisruptionWindow(Instant.now().plusSeconds(60), Instant.now().plusSeconds(3600));
+            DateValidation.validateLeaveRange(today, today.plusDays(3));
         }).doesNotThrowAnyException();
     }
 

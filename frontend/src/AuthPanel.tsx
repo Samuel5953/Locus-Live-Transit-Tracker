@@ -163,6 +163,12 @@ export default function AuthPanel({ onAuthenticated, promptNote }: AuthPanelProp
         <button className="primary-button auth-submit" type="submit" disabled={busy}>
           {busy ? 'Signing in…' : mode === 'login' ? 'Sign in' : 'Create account'}
         </button>
+
+        {mode === 'login' && (
+          <p className="field-hint auth-field-full">
+            Registered drivers: sign in with the email and password created by your bus operator.
+          </p>
+        )}
       </form>
 
       {error && <div className="notice notice-error inline">{error}</div>}

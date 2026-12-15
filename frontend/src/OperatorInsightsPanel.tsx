@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  decideOperatorLeave,
   fetchAnalyticsSummary,
   fetchFeedbackSummary,
   fetchOperatorFeedback,
+  fetchOperatorGrievances,
+  fetchOperatorLeaves,
   fetchOperatorLostItems,
   fetchOperatorTripAlerts,
   fetchRouteAnalytics,
   resolveTripAlert,
   updateLostItemStatus,
+  updateOperatorGrievanceStatus,
   type AnalyticsSummary,
+  type DriverGrievance,
+  type DriverLeave,
   type Feedback,
   type FeedbackSummary,
   type LostItem,
@@ -17,18 +23,20 @@ import {
 } from './api';
 import {
   analyticsDateBounds,
+  formatDate,
   formatDateTime,
   isIsoDateInBounds,
   localDateInput,
 } from './dates';
 
-type InsightsTab = 'analytics' | 'alerts' | 'feedback' | 'lost';
+type InsightsTab = 'analytics' | 'alerts' | 'feedback' | 'lost' | 'drivers';
 
 const tabs: Array<{ id: InsightsTab; label: string }> = [
   { id: 'analytics', label: 'Analytics' },
   { id: 'alerts', label: 'Alerts' },
   { id: 'feedback', label: 'Feedback' },
   { id: 'lost', label: 'Lost items' },
+  { id: 'drivers', label: 'Driver requests' },
 ];
 
 function formatMoney(amount: number | null): string {
@@ -48,6 +56,10 @@ export default function OperatorInsightsPanel() {
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [lostItems, setLostItems] = useState<LostItem[]>([]);
   const [alerts, setAlerts] = useState<TripAlert[]>([]);
+  const [driverLeaves, setDriverLeaves] = useState<DriverLeave[]>([]);
+  const [driverGrievances, setDriverGrievances] = useState<DriverGrievance[]>([]);
+  const [leaveNotes, setLeaveNotes] = useState<Record<string, string>>({});
+  const [grievanceNotes, setGrievanceNotes] = useState<Record<string, string>>({});
   const [alertStatus, setAlertStatus] = useState('OPEN');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -66,21 +78,33 @@ export default function OperatorInsightsPanel() {
     setLoading(true);
     setError(null);
     try {
-      const [summaryData, routeData, feedbackSummaryData, feedbackData, lostData, alertData] =
-        await Promise.all([
-          fetchAnalyticsSummary(from, to),
-          fetchRouteAnalytics(from, to),
-          fetchFeedbackSummary(),
-          fetchOperatorFeedback(),
-          fetchOperatorLostItems(),
-          fetchOperatorTripAlerts(alertStatus || undefined),
-        ]);
+      const [
+        summaryData,
+        routeData,
+        feedbackSummaryData,
+        feedbackData,
+        lostData,
+        alertData,
+        leavesData,
+        grievancesData,
+      ] = await Promise.all([
+        fetchAnalyticsSummary(from, to),
+        fetchRouteAnalytics(from, to),
+        fetchFeedbackSummary(),
+        fetchOperatorFeedback(),
+        fetchOperatorLostItems(),
+        fetchOperatorTripAlerts(alertStatus || undefined),
+        fetchOperatorLeaves(),
+        fetchOperatorGrievances(),
+      ]);
       setSummary(summaryData);
       setRoutes(routeData);
       setFeedbackSummary(feedbackSummaryData);
       setFeedback(feedbackData);
       setLostItems(lostData);
       setAlerts(alertData);
+      setDriverLeaves(leavesData);
+      setDriverGrievances(grievancesData);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load operator insights');
     } finally {
@@ -120,6 +144,42 @@ export default function OperatorInsightsPanel() {
     }
   }
 
+  async function handleLeaveDecision(leaveId: string, status: 'APPROVED' | 'REJECTED') {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await decideOperatorLeave(leaveId, {
+        status,
+        note: leaveNotes[leaveId]?.trim() || undefined,
+      });
+      setNotice(`Leave request ${status.toLowerCase()}.`);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not update leave request');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGrievanceStatus(grievanceId: string, status: 'IN_REVIEW' | 'RESOLVED') {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await updateOperatorGrievanceStatus(grievanceId, {
+        status,
+        note: grievanceNotes[grievanceId]?.trim() || undefined,
+      });
+      setNotice(`Grievance marked ${status.toLowerCase().replace('_', ' ')}.`);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not update grievance');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="panel operator-insights">
       <div className="panel-title">
@@ -151,6 +211,7 @@ export default function OperatorInsightsPanel() {
               {item.id === 'alerts' && alerts.length}
               {item.id === 'feedback' && feedback.length}
               {item.id === 'lost' && lostItems.length}
+              {item.id === 'drivers' && driverLeaves.length + driverGrievances.length}
             </span>
           </button>
         ))}
@@ -354,6 +415,122 @@ export default function OperatorInsightsPanel() {
                         onClick={() => void handleLostStatus(item.id, 'CLOSED')}
                       >
                         Close
+                      </button>
+                    </>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'drivers' && (
+        <div className="fleet-list">
+          <h3>Driver leave requests</h3>
+          {driverLeaves.length === 0 && <p className="empty-state">No leave requests from your drivers.</p>}
+          {driverLeaves.map((leave) => (
+            <article className="fleet-item" key={leave.id}>
+              <div>
+                <strong>
+                  {leave.driverName ?? 'Driver'} · {formatDate(leave.startDate)} – {formatDate(leave.endDate)}
+                </strong>
+                <span>{leave.reason}</span>
+                <span>
+                  {leave.driverEmail ?? 'No email'}
+                  {leave.licenseNumber ? ` · License ${leave.licenseNumber}` : ''}
+                  {leave.operatorNote ? ` · Note: ${leave.operatorNote}` : ''}
+                </span>
+              </div>
+              <div className="fleet-meta">
+                <span className={leave.status === 'APPROVED' ? 'chip chip-on' : 'chip'}>
+                  {leave.status}
+                </span>
+                <span>{formatDateTime(leave.createdAt)}</span>
+                {leave.status === 'PENDING' && (
+                  <>
+                    <input
+                      type="text"
+                      placeholder="Optional note"
+                      aria-label={`Decision note for ${leave.driverName ?? 'driver'}`}
+                      value={leaveNotes[leave.id] ?? ''}
+                      onChange={(event) => setLeaveNotes((current) => ({
+                        ...current,
+                        [leave.id]: event.target.value,
+                      }))}
+                    />
+                    <button
+                      type="button"
+                      className="secondary-button small"
+                      disabled={busy}
+                      onClick={() => void handleLeaveDecision(leave.id, 'APPROVED')}
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button small"
+                      disabled={busy}
+                      onClick={() => void handleLeaveDecision(leave.id, 'REJECTED')}
+                    >
+                      Reject
+                    </button>
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
+
+          <h3>Trip grievances</h3>
+          {driverGrievances.length === 0 && <p className="empty-state">No trip grievances reported by your drivers.</p>}
+          {driverGrievances.map((item) => {
+            const resolved = item.status === 'RESOLVED';
+            return (
+              <article className="fleet-item" key={item.id}>
+                <div>
+                  <strong>
+                    {item.subject} · {item.driverName ?? 'Driver'}
+                  </strong>
+                  <span>{item.description}</span>
+                  <span>
+                    {item.routeCode ?? 'Route'} {item.routeName ?? ''}
+                    {item.serviceDate ? ` · ${formatDate(item.serviceDate)}` : ''}
+                    {` · ${item.category}`}
+                    {item.resolutionNote ? ` · Resolution: ${item.resolutionNote}` : ''}
+                  </span>
+                </div>
+                <div className="fleet-meta">
+                  <span className={resolved ? 'chip chip-on' : 'chip'}>{item.status}</span>
+                  <span>{formatDateTime(item.createdAt)}</span>
+                  {!resolved && (
+                    <>
+                      <input
+                        type="text"
+                        placeholder="Resolution note"
+                        aria-label={`Resolution note for ${item.subject}`}
+                        value={grievanceNotes[item.id] ?? ''}
+                        onChange={(event) => setGrievanceNotes((current) => ({
+                          ...current,
+                          [item.id]: event.target.value,
+                        }))}
+                      />
+                      {item.status === 'OPEN' && (
+                        <button
+                          type="button"
+                          className="secondary-button small"
+                          disabled={busy}
+                          onClick={() => void handleGrievanceStatus(item.id, 'IN_REVIEW')}
+                        >
+                          Mark in review
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="secondary-button small"
+                        disabled={busy}
+                        onClick={() => void handleGrievanceStatus(item.id, 'RESOLVED')}
+                      >
+                        Resolve
                       </button>
                     </>
                   )}
