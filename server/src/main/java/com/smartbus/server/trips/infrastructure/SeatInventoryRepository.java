@@ -19,7 +19,8 @@ public interface SeatInventoryRepository extends JpaRepository<SeatInventory, UU
     @Query("select s from SeatInventory s where s.tripId = :tripId and s.seatNumber = :seatNumber")
     Optional<SeatInventory> lockByTripIdAndSeatNumber(@Param("tripId") UUID tripId, @Param("seatNumber") String seatNumber);
 
-    List<SeatInventory> findAllByTripIdOrderBySeatNumber(UUID tripId);
+    @Query("select s from SeatInventory s where s.tripId = :tripId order by length(s.seatNumber), s.seatNumber")
+    List<SeatInventory> findAllByTripIdOrderBySeatNumber(@Param("tripId") UUID tripId);
 
     long countByTripId(UUID tripId);
 

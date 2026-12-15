@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import BusSeatMap from './BusSeatMap';
 import RouteMap, { type MapStop, type MapVehicle } from './RouteMap';
 import TicketQr from './TicketQr';
 import {
@@ -628,23 +629,12 @@ export default function PassengerPanel({
                         </span>
                       </div>
                       {seatsLoading && <span className="empty-state">Loading seats…</span>}
-                      <div className="seat-grid">
-                        {seats.map((seat) => {
-                          const unavailable = seat.status !== 'AVAILABLE';
-                          const selected = selectedSeats.includes(seat.seatNumber);
-                          return (
-                            <button
-                              key={seat.seatNumber}
-                              type="button"
-                              className={`seat ${selected ? 'selected' : ''} ${unavailable ? 'unavailable' : ''}`}
-                              disabled={unavailable}
-                              onClick={() => toggleSeat(seat.seatNumber)}
-                            >
-                              {seat.seatNumber}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <BusSeatMap
+                        seats={seats}
+                        mode="select"
+                        selectedSeats={selectedSeats}
+                        onToggleSeat={toggleSeat}
+                      />
                     </div>
                   )}
                 </>

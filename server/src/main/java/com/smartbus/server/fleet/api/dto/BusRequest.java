@@ -10,7 +10,7 @@ public record BusRequest(
         @NotBlank @Size(max = 40) String registrationNumber,
         @Size(max = 120) String model,
         @NotBlank @Pattern(regexp = "AC_SEATER|NON_AC_SEATER|AC_SLEEPER|NON_AC_SLEEPER") String busType,
-        @Min(1) @Max(100) int capacity,
+        @Min(1) @Max(75) int capacity,
         boolean hasReservedSeats,
         @Size(max = 80) String gpsDeviceId,
         Boolean active) {

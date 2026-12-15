@@ -1,4 +1,5 @@
 import { useCallback, useState, useEffect, type ReactNode } from 'react';
+import BusSeatMap from './BusSeatMap';
 import {
   createBus,
   createDisruption,
@@ -67,6 +68,7 @@ const driverStatuses = ['ACTIVE', 'SUSPENDED', 'INACTIVE'];
 const tripStatuses = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 const busTypes: BusType[] = ['AC_SEATER', 'NON_AC_SEATER', 'AC_SLEEPER', 'NON_AC_SLEEPER'];
 const MINIMUM_DRIVER_AGE_YEARS = 21;
+const MAX_BUS_CAPACITY = 75;
 
 function field(form: FormData, name: string): string {
   return String(form.get(name) ?? '').trim();
@@ -362,11 +364,16 @@ export default function FleetPanel() {
               event.preventDefault();
               const form = event.currentTarget;
               const data = new FormData(form);
+              const capacity = Number(field(data, 'capacity'));
+              if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_BUS_CAPACITY) {
+                setError(`Bus capacity must be between 1 and ${MAX_BUS_CAPACITY} seats`);
+                return;
+              }
               const payload = {
                 registrationNumber: field(data, 'registrationNumber'),
                 model: field(data, 'model'),
                 busType: field(data, 'busType') as BusType,
-                capacity: Number(field(data, 'capacity')),
+                capacity,
                 hasReservedSeats: data.get('hasReservedSeats') === 'on',
                 gpsDeviceId: field(data, 'gpsDeviceId'),
                 active: data.get('active') === 'on',
@@ -410,12 +417,12 @@ export default function FleetPanel() {
               </select>
             </label>
             <label>
-              Capacity
+              Capacity (max 75)
               <input
                 name="capacity"
                 type="number"
                 min={1}
-                max={100}
+                max={MAX_BUS_CAPACITY}
                 defaultValue={editingBus?.capacity ?? 40}
                 required
               />
@@ -1244,13 +1251,7 @@ export default function FleetPanel() {
                   <strong>Seat inventory</strong>
                   <span>{seatTripId?.slice(0, 8)}</span>
                 </div>
-                <div className="seat-grid">
-                  {seats.map((seat) => (
-                    <span key={seat.seatNumber} className={`seat ${seat.status.toLowerCase()}`}>
-                      {seat.seatNumber}
-                    </span>
-                  ))}
-                </div>
+                <BusSeatMap seats={seats} mode="readonly" />
               </div>
             )}
           </div>

@@ -2,6 +2,7 @@ package com.smartbus.server.fleet.application;
 
 import com.smartbus.common.error.BusinessException;
 import com.smartbus.common.error.ErrorCode;
+import com.smartbus.server.fleet.api.dto.BusRequest;
 import com.smartbus.server.fleet.api.dto.DriverRequest;
 import com.smartbus.server.fleet.api.dto.DriverResponse;
 import com.smartbus.server.fleet.api.dto.DriverUpdateRequest;
@@ -21,6 +22,8 @@ import com.smartbus.server.identity.infrastructure.DriverRepository;
 import com.smartbus.server.trips.domain.Trip;
 import com.smartbus.server.trips.infrastructure.SeatInventoryRepository;
 import com.smartbus.server.trips.infrastructure.TripRepository;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
@@ -62,6 +65,9 @@ class FleetUpdateAndDriverValidationTest {
     void setUp() {
         userId = UUID.randomUUID();
         operatorId = UUID.randomUUID();
+    }
+
+    private void stubVerifiedOperator() {
         BusOperator operator = new BusOperator();
         operator.setId(operatorId);
         when(operatorContextService.requireVerifiedOperator(userId)).thenReturn(operator);
@@ -69,6 +75,7 @@ class FleetUpdateAndDriverValidationTest {
 
     @Test
     void rejectsDriverUnder21YearsOldOnCreateAndUpdate() {
+        stubVerifiedOperator();
         DriverService driverService = new DriverService(
                 driverRepository, appUserRepository, passwordEncoder, operatorContextService, fleetCleanupHelper, auditService);
         LocalDate underageDob = LocalDate.now(ZoneOffset.UTC).minusYears(21).plusDays(1);
@@ -118,6 +125,7 @@ class FleetUpdateAndDriverValidationTest {
 
     @Test
     void acceptsDriverExactly21YearsOldAndUpdatesDriverDetails() {
+        stubVerifiedOperator();
         DriverService driverService = new DriverService(
                 driverRepository, appUserRepository, passwordEncoder, operatorContextService, fleetCleanupHelper, auditService);
         LocalDate exact21Dob = LocalDate.now(ZoneOffset.UTC).minusYears(21);
@@ -187,6 +195,7 @@ class FleetUpdateAndDriverValidationTest {
 
     @Test
     void updatesTripScheduleDriverDateAndStatus() {
+        stubVerifiedOperator();
         TripService tripService = new TripService(
                 tripRepository, scheduleRepository, busRepository, driverRepository, seatInventoryRepository,
                 operatorContextService, fleetCleanupHelper, auditService);
@@ -236,5 +245,16 @@ class FleetUpdateAndDriverValidationTest {
         assertThat(updated.driverId()).isEqualTo(driverId);
         assertThat(updated.status()).isEqualTo("IN_PROGRESS");
         verify(auditService).record(eq(userId), eq("TRIP_UPDATED"), eq("TRIP"), eq(tripId), any(), eq(null));
+    }
+
+    @Test
+    void enforcesMax75SeatsOnBusRequest() {
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+
+        BusRequest valid = new BusRequest("DL-01-AB-7500", "Volvo", "AC_SEATER", 75, true, null, true);
+        BusRequest tooLarge = new BusRequest("DL-01-AB-7600", "Volvo", "AC_SEATER", 76, true, null, true);
+
+        assertThat(validator.validate(valid)).isEmpty();
+        assertThat(validator.validate(tooLarge)).isNotEmpty();
     }
 }

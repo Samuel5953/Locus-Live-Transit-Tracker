@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FleetPanel from './FleetPanel';
 import {
+  createBus,
   createDriver,
   deleteBus,
   deleteDisruption,
@@ -291,5 +292,17 @@ describe('FleetPanel', () => {
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Cleared soon' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save disruption' }));
     await waitFor(() => expect(updateDisruption).toHaveBeenCalledWith('disr-1', expect.objectContaining({ description: 'Cleared soon' })));
+  });
+
+  it('rejects buses with more than 75 seats', async () => {
+    render(<FleetPanel />);
+
+    expect(await screen.findByText('DL-01-AB-1234')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Registration'), { target: { value: 'DL-01-MAX-76' } });
+    fireEvent.change(screen.getByLabelText('Capacity (max 75)'), { target: { value: '76' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Add bus' }).closest('form')!);
+
+    expect(await screen.findByText('Bus capacity must be between 1 and 75 seats')).toBeInTheDocument();
+    expect(createBus).not.toHaveBeenCalled();
   });
 });
