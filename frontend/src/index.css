@@ -1845,7 +1845,22 @@ main [id] {
   gap: 1rem;
 }
 
+.fleet-item.fleet-item-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.fleet-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+}
+
 .fleet-item > div:first-child,
+.fleet-item-row > div:first-child,
 .driver-trip-head > div:first-child,
 .tracking-item > div:first-child {
   display: flex;
@@ -1854,11 +1869,13 @@ main [id] {
   min-width: 0;
 }
 
-.fleet-item > div:first-child strong {
+.fleet-item > div:first-child strong,
+.fleet-item-row > div:first-child strong {
   overflow-wrap: anywhere;
 }
 
 .fleet-item > div:first-child span,
+.fleet-item-row > div:first-child span,
 .driver-trip-head span,
 .tracking-item span {
   color: var(--text-secondary);
@@ -2906,6 +2923,7 @@ footer {
   }
 
   .fleet-item,
+  .fleet-item-row,
   .driver-trip-head,
   .tracking-item,
   .tracking-live-banner {

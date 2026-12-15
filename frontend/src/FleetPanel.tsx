@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState, useEffect, type ReactNode } from 'react';
 import {
   createBus,
   createDisruption,
@@ -7,6 +7,13 @@ import {
   createSchedule,
   createStop,
   createTrip,
+  deleteBus,
+  deleteDisruption,
+  deleteDriver,
+  deleteRoute,
+  deleteSchedule,
+  deleteStop,
+  deleteTrip,
   fetchBuses,
   fetchDrivers,
   fetchOperatorDisruptions,
@@ -65,6 +72,64 @@ function scheduleLabel(schedule: Schedule, routes: Route[]): string {
   return `${schedule.departureTime.slice(0, 5)} · ${route ? routeLabel(route) : schedule.routeId}`;
 }
 
+interface FleetCardProps {
+  itemKey: string;
+  confirmKey: string | null;
+  busyKey: string | null;
+  saving: boolean;
+  confirmText: string;
+  onToggleConfirm: (key: string | null) => void;
+  onConfirmDelete: () => void;
+  meta: ReactNode;
+  children: ReactNode;
+}
+
+function FleetCard({
+  itemKey,
+  confirmKey,
+  busyKey,
+  saving,
+  confirmText,
+  onToggleConfirm,
+  onConfirmDelete,
+  meta,
+  children,
+}: FleetCardProps) {
+  const confirming = confirmKey === itemKey;
+  const deleting = busyKey === itemKey;
+  return (
+    <article className="fleet-item fleet-item-stack">
+      <div className="fleet-item-row">
+        <div>{children}</div>
+        <div className="fleet-meta">
+          {meta}
+          <button
+            type="button"
+            className="danger-button small"
+            disabled={saving || deleting}
+            onClick={() => onToggleConfirm(confirming ? null : itemKey)}
+          >
+            {confirming ? 'Cancel' : 'Delete'}
+          </button>
+        </div>
+      </div>
+      {confirming && (
+        <div className="decline-box">
+          <span className="panel-subtitle">{confirmText}</span>
+          <button
+            type="button"
+            className="danger-button small"
+            disabled={saving || deleting}
+            onClick={onConfirmDelete}
+          >
+            {deleting ? 'Deleting…' : 'Confirm delete'}
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
 export default function FleetPanel() {
   const [tab, setTab] = useState<FleetTab>('buses');
   const [buses, setBuses] = useState<Bus[]>([]);
@@ -77,6 +142,8 @@ export default function FleetPanel() {
   const [disruptionScope, setDisruptionScope] = useState<'trip' | 'route'>('trip');
   const [seats, setSeats] = useState<Seat[] | null>(null);
   const [seatTripId, setSeatTripId] = useState<string | null>(null);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -159,6 +226,30 @@ export default function FleetPanel() {
     }
   }
 
+  async function removeItem(
+    key: string,
+    action: () => Promise<void>,
+    message: string,
+    after?: () => void,
+  ) {
+    setBusyKey(key);
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+      setConfirmKey(null);
+      after?.();
+      setNotice(message);
+      await loadAll();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not delete record');
+    } finally {
+      setBusyKey(null);
+      setSaving(false);
+    }
+  }
+
   return (
     <section className="panel fleet-panel">
       <div className="panel-title">
@@ -183,6 +274,7 @@ export default function FleetPanel() {
               setTab(item.id);
               setSeats(null);
               setSeatTripId(null);
+              setConfirmKey(null);
             }}
           >
             {item.label}
@@ -240,16 +332,25 @@ export default function FleetPanel() {
           <div className="fleet-list">
             {buses.length === 0 && <p className="empty-state">No buses yet.</p>}
             {buses.map((bus) => (
-              <article className="fleet-item" key={bus.id}>
-                <div>
-                  <strong>{bus.registrationNumber}</strong>
-                  <span>{bus.model ?? 'No model'} · {bus.busType.replaceAll('_', ' ')}</span>
-                </div>
-                <div className="fleet-meta">
-                  <span>{bus.capacity} seats</span>
-                  <span className={bus.active ? 'chip chip-on' : 'chip'}>{bus.active ? 'Active' : 'Inactive'}</span>
-                </div>
-              </article>
+              <FleetCard
+                key={bus.id}
+                itemKey={`bus:${bus.id}`}
+                confirmKey={confirmKey}
+                busyKey={busyKey}
+                saving={saving}
+                confirmText={`Delete bus ${bus.registrationNumber} and any schedules or trips using it?`}
+                onToggleConfirm={setConfirmKey}
+                onConfirmDelete={() => void removeItem(`bus:${bus.id}`, () => deleteBus(bus.id), 'Bus deleted')}
+                meta={(
+                  <>
+                    <span>{bus.capacity} seats</span>
+                    <span className={bus.active ? 'chip chip-on' : 'chip'}>{bus.active ? 'Active' : 'Inactive'}</span>
+                  </>
+                )}
+              >
+                <strong>{bus.registrationNumber}</strong>
+                <span>{bus.model ?? 'No model'} · {bus.busType.replaceAll('_', ' ')}</span>
+              </FleetCard>
             ))}
           </div>
         </div>
@@ -286,16 +387,25 @@ export default function FleetPanel() {
           <div className="fleet-list">
             {stops.length === 0 && <p className="empty-state">No stops yet.</p>}
             {stops.map((stop) => (
-              <article className="fleet-item" key={stop.id}>
-                <div>
-                  <strong>{stop.code} · {stop.name}</strong>
-                  <span>{stop.address ?? 'No address'}</span>
-                </div>
-                <div className="fleet-meta">
-                  <span>{stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)}</span>
-                  <span className={stop.active ? 'chip chip-on' : 'chip'}>{stop.active ? 'Active' : 'Inactive'}</span>
-                </div>
-              </article>
+              <FleetCard
+                key={stop.id}
+                itemKey={`stop:${stop.id}`}
+                confirmKey={confirmKey}
+                busyKey={busyKey}
+                saving={saving}
+                confirmText={`Delete stop ${stop.code} · ${stop.name} and any routes using it as origin or destination?`}
+                onToggleConfirm={setConfirmKey}
+                onConfirmDelete={() => void removeItem(`stop:${stop.id}`, () => deleteStop(stop.id), 'Stop deleted')}
+                meta={(
+                  <>
+                    <span>{stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)}</span>
+                    <span className={stop.active ? 'chip chip-on' : 'chip'}>{stop.active ? 'Active' : 'Inactive'}</span>
+                  </>
+                )}
+              >
+                <strong>{stop.code} · {stop.name}</strong>
+                <span>{stop.address ?? 'No address'}</span>
+              </FleetCard>
             ))}
           </div>
         </div>
@@ -348,16 +458,25 @@ export default function FleetPanel() {
           <div className="fleet-list">
             {routes.length === 0 && <p className="empty-state">No routes yet.</p>}
             {routes.map((route) => (
-              <article className="fleet-item" key={route.id}>
-                <div>
-                  <strong>{routeLabel(route)}</strong>
-                  <span>{route.distanceKm} km · {route.stops.length} stops</span>
-                </div>
-                <div className="fleet-meta">
-                  <span>{route.stops.map((stop) => stop.code).join(' → ')}</span>
-                  <span className={route.active ? 'chip chip-on' : 'chip'}>{route.active ? 'Active' : 'Inactive'}</span>
-                </div>
-              </article>
+              <FleetCard
+                key={route.id}
+                itemKey={`route:${route.id}`}
+                confirmKey={confirmKey}
+                busyKey={busyKey}
+                saving={saving}
+                confirmText={`Delete route ${routeLabel(route)} and its schedules and trips?`}
+                onToggleConfirm={setConfirmKey}
+                onConfirmDelete={() => void removeItem(`route:${route.id}`, () => deleteRoute(route.id), 'Route deleted')}
+                meta={(
+                  <>
+                    <span>{route.stops.map((stop) => stop.code).join(' → ')}</span>
+                    <span className={route.active ? 'chip chip-on' : 'chip'}>{route.active ? 'Active' : 'Inactive'}</span>
+                  </>
+                )}
+              >
+                <strong>{routeLabel(route)}</strong>
+                <span>{route.distanceKm} km · {route.stops.length} stops</span>
+              </FleetCard>
             ))}
           </div>
         </div>
@@ -394,16 +513,25 @@ export default function FleetPanel() {
           <div className="fleet-list">
             {drivers.length === 0 && <p className="empty-state">No drivers yet.</p>}
             {drivers.map((driver) => (
-              <article className="fleet-item" key={driver.id}>
-                <div>
-                  <strong>{driver.fullName}</strong>
-                  <span>{driver.email} · {driver.licenseNumber}</span>
-                </div>
-                <div className="fleet-meta">
-                  <span>{driver.joiningDate ?? 'No joining date'}</span>
-                  <span className="chip chip-on">{driver.status}</span>
-                </div>
-              </article>
+              <FleetCard
+                key={driver.id}
+                itemKey={`driver:${driver.id}`}
+                confirmKey={confirmKey}
+                busyKey={busyKey}
+                saving={saving}
+                confirmText={`Delete driver ${driver.fullName} and unassign them from any trips?`}
+                onToggleConfirm={setConfirmKey}
+                onConfirmDelete={() => void removeItem(`driver:${driver.id}`, () => deleteDriver(driver.id), 'Driver deleted')}
+                meta={(
+                  <>
+                    <span>{driver.joiningDate ?? 'No joining date'}</span>
+                    <span className="chip chip-on">{driver.status}</span>
+                  </>
+                )}
+              >
+                <strong>{driver.fullName}</strong>
+                <span>{driver.email} · {driver.licenseNumber}</span>
+              </FleetCard>
             ))}
           </div>
         </div>
@@ -457,16 +585,25 @@ export default function FleetPanel() {
           <div className="fleet-list">
             {schedules.length === 0 && <p className="empty-state">No schedules yet.</p>}
             {schedules.map((schedule) => (
-              <article className="fleet-item" key={schedule.id}>
-                <div>
-                  <strong>{scheduleLabel(schedule, routes)}</strong>
-                  <span>{schedule.durationMinutes} min · {schedule.fareAmount} {schedule.currency}</span>
-                </div>
-                <div className="fleet-meta">
-                  <span>{schedule.daysOfWeek.length} days/week</span>
-                  <span className={schedule.active ? 'chip chip-on' : 'chip'}>{schedule.active ? 'Active' : 'Inactive'}</span>
-                </div>
-              </article>
+              <FleetCard
+                key={schedule.id}
+                itemKey={`schedule:${schedule.id}`}
+                confirmKey={confirmKey}
+                busyKey={busyKey}
+                saving={saving}
+                confirmText={`Delete schedule ${scheduleLabel(schedule, routes)}? Existing trips will remain unlinked.`}
+                onToggleConfirm={setConfirmKey}
+                onConfirmDelete={() => void removeItem(`schedule:${schedule.id}`, () => deleteSchedule(schedule.id), 'Schedule deleted')}
+                meta={(
+                  <>
+                    <span>{schedule.daysOfWeek.length} days/week</span>
+                    <span className={schedule.active ? 'chip chip-on' : 'chip'}>{schedule.active ? 'Active' : 'Inactive'}</span>
+                  </>
+                )}
+              >
+                <strong>{scheduleLabel(schedule, routes)}</strong>
+                <span>{schedule.durationMinutes} min · {schedule.fareAmount} {schedule.currency}</span>
+              </FleetCard>
             ))}
           </div>
         </div>
@@ -511,12 +648,26 @@ export default function FleetPanel() {
           <div className="fleet-list">
             {trips.length === 0 && <p className="empty-state">No trips yet.</p>}
             {trips.map((trip) => (
-              <article className="fleet-item" key={trip.id}>
-                <div>
-                  <strong>{trip.serviceDate} · {trip.status}</strong>
-                  <span>{trip.seatCount} seats · GPS {trip.gpsStatus}</span>
-                </div>
-                <div className="fleet-meta">
+              <FleetCard
+                key={trip.id}
+                itemKey={`trip:${trip.id}`}
+                confirmKey={confirmKey}
+                busyKey={busyKey}
+                saving={saving}
+                confirmText={`Delete trip on ${trip.serviceDate} and all its seats, bookings, and tracking data?`}
+                onToggleConfirm={setConfirmKey}
+                onConfirmDelete={() => void removeItem(
+                  `trip:${trip.id}`,
+                  () => deleteTrip(trip.id),
+                  'Trip deleted',
+                  () => {
+                    if (seatTripId === trip.id) {
+                      setSeats(null);
+                      setSeatTripId(null);
+                    }
+                  },
+                )}
+                meta={(
                   <button
                     type="button"
                     className="secondary-button small"
@@ -524,8 +675,11 @@ export default function FleetPanel() {
                   >
                     Seats
                   </button>
-                </div>
-              </article>
+                )}
+              >
+                <strong>{trip.serviceDate} · {trip.status}</strong>
+                <span>{trip.seatCount} seats · GPS {trip.gpsStatus}</span>
+              </FleetCard>
             ))}
 
             {seats && (
@@ -632,34 +786,43 @@ export default function FleetPanel() {
           <div className="fleet-list">
             {disruptions.length === 0 && <p className="empty-state">No disruptions reported.</p>}
             {disruptions.map((disruption) => (
-              <article className="fleet-item" key={disruption.id}>
-                <div>
-                  <strong>
-                    {disruption.type.replaceAll('_', ' ')} · {disruption.severity}
-                  </strong>
-                  <span>{disruption.description ?? 'No description'}</span>
-                  <span>
-                    {disruption.tripId
-                      ? `Trip ${disruption.tripId.slice(0, 8)}`
-                      : `Route ${disruption.routeId?.slice(0, 8) ?? '—'}`}
-                  </span>
-                </div>
-                <div className="fleet-meta">
-                  <span className={disruption.active ? 'chip chip-on' : 'chip'}>
-                    {disruption.active ? 'Active' : 'Resolved'}
-                  </span>
-                  {disruption.active && (
-                    <button
-                      type="button"
-                      className="secondary-button small"
-                      disabled={saving}
-                      onClick={() => void resolveActiveDisruption(disruption.id)}
-                    >
-                      Resolve
-                    </button>
-                  )}
-                </div>
-              </article>
+              <FleetCard
+                key={disruption.id}
+                itemKey={`disruption:${disruption.id}`}
+                confirmKey={confirmKey}
+                busyKey={busyKey}
+                saving={saving}
+                confirmText={`Permanently delete this ${disruption.type.replaceAll('_', ' ')} disruption?`}
+                onToggleConfirm={setConfirmKey}
+                onConfirmDelete={() => void removeItem(`disruption:${disruption.id}`, () => deleteDisruption(disruption.id), 'Disruption deleted')}
+                meta={(
+                  <>
+                    <span className={disruption.active ? 'chip chip-on' : 'chip'}>
+                      {disruption.active ? 'Active' : 'Resolved'}
+                    </span>
+                    {disruption.active && (
+                      <button
+                        type="button"
+                        className="secondary-button small"
+                        disabled={saving}
+                        onClick={() => void resolveActiveDisruption(disruption.id)}
+                      >
+                        Resolve
+                      </button>
+                    )}
+                  </>
+                )}
+              >
+                <strong>
+                  {disruption.type.replaceAll('_', ' ')} · {disruption.severity}
+                </strong>
+                <span>{disruption.description ?? 'No description'}</span>
+                <span>
+                  {disruption.tripId
+                    ? `Trip ${disruption.tripId.slice(0, 8)}`
+                    : `Route ${disruption.routeId?.slice(0, 8) ?? '—'}`}
+                </span>
+              </FleetCard>
             ))}
           </div>
         </div>

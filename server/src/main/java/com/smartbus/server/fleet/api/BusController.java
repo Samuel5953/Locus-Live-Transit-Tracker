@@ -61,11 +61,11 @@ public class BusController {
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse<Void> deactivate(
+    public ApiResponse<Void> delete(
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID id) {
-        busService.deactivate(userId(principal), id);
-        return ApiResponse.ok(null, "Bus deactivated");
+        busService.delete(userId(principal), id);
+        return ApiResponse.ok(null, "Bus deleted");
     }
 
     private UUID userId(UserDetails principal) {

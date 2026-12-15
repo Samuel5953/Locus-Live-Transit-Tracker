@@ -30,6 +30,7 @@ public class DriverService {
     private final AppUserRepository appUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final OperatorContextService operatorContextService;
+    private final FleetCleanupHelper fleetCleanupHelper;
     private final AuditService auditService;
 
     public DriverService(
@@ -37,11 +38,13 @@ public class DriverService {
             AppUserRepository appUserRepository,
             PasswordEncoder passwordEncoder,
             OperatorContextService operatorContextService,
+            FleetCleanupHelper fleetCleanupHelper,
             AuditService auditService) {
         this.driverRepository = driverRepository;
         this.appUserRepository = appUserRepository;
         this.passwordEncoder = passwordEncoder;
         this.operatorContextService = operatorContextService;
+        this.fleetCleanupHelper = fleetCleanupHelper;
         this.auditService = auditService;
     }
 
@@ -123,5 +126,20 @@ public class DriverService {
                             driver.getStatus());
                 })
                 .toList();
+    }
+
+    @Transactional
+    public void delete(UUID userId, UUID driverId) {
+        BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
+        Driver driver = driverRepository.findByIdAndOperatorId(driverId, operator.getId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver not found"));
+        fleetCleanupHelper.deleteDriver(driver.getId(), driver.getUserId());
+        auditService.record(
+                userId,
+                "DRIVER_DELETED",
+                "DRIVER",
+                driver.getId(),
+                Map.of("licenseNumber", driver.getLicenseNumber()),
+                null);
     }
 }

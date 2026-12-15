@@ -134,6 +134,17 @@ public class DisruptionService {
         return toResponse(disruption);
     }
 
+    @Transactional
+    public void delete(UUID userId, UUID disruptionId) {
+        BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
+        ServiceDisruption disruption = disruptionRepository
+                .findByIdAndOperatorId(disruptionId, operator.getId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Disruption not found"));
+        disruptionRepository.delete(disruption);
+        auditService.record(userId, "DISRUPTION_DELETED", "SERVICE_DISRUPTION", disruption.getId(),
+                Map.of("type", disruption.getType()), null);
+    }
+
     @Transactional(readOnly = true)
     public List<DisruptionResponse> listActive(UUID routeId, UUID tripId) {
         List<ServiceDisruption> disruptions;

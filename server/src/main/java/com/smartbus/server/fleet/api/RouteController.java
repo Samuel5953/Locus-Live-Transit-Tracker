@@ -61,11 +61,11 @@ public class RouteController {
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse<Void> deactivate(
+    public ApiResponse<Void> delete(
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID id) {
-        routeService.deactivate(userId(principal), id);
-        return ApiResponse.ok(null, "Route deactivated");
+        routeService.delete(userId(principal), id);
+        return ApiResponse.ok(null, "Route deleted");
     }
 
     private UUID userId(UserDetails principal) {

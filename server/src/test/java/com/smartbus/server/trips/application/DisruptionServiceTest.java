@@ -1,5 +1,7 @@
 package com.smartbus.server.trips.application;
 
+import com.smartbus.common.error.BusinessException;
+import com.smartbus.common.error.ErrorCode;
 import com.smartbus.server.booking.domain.Booking;
 import com.smartbus.server.booking.infrastructure.BookingRepository;
 import com.smartbus.server.fleet.infrastructure.RouteRepository;
@@ -26,6 +28,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -93,5 +96,33 @@ class DisruptionServiceTest {
                 eq(driverUserId), eq(tripId), eq("SERVICE_DISRUPTION"), any(), any(), any(Map.class));
         verify(auditService).record(eq(operatorUserId), eq("DISRUPTION_CREATED"),
                 eq("SERVICE_DISRUPTION"), eq(disruptionId), any(Map.class), eq(null));
+    }
+
+    @Test
+    void deletesOwnedDisruptionAndRejectsForeignDisruption() {
+        UUID operatorUserId = UUID.randomUUID();
+        UUID operatorId = UUID.randomUUID();
+        UUID disruptionId = UUID.randomUUID();
+        UUID missingId = UUID.randomUUID();
+
+        BusOperator operator = new BusOperator();
+        operator.setId(operatorId);
+        ServiceDisruption disruption = new ServiceDisruption();
+        disruption.setId(disruptionId);
+        disruption.setType("DELAY");
+
+        when(operatorContextService.requireVerifiedOperator(operatorUserId)).thenReturn(operator);
+        when(disruptionRepository.findByIdAndOperatorId(disruptionId, operatorId)).thenReturn(Optional.of(disruption));
+        when(disruptionRepository.findByIdAndOperatorId(missingId, operatorId)).thenReturn(Optional.empty());
+
+        disruptionService.delete(operatorUserId, disruptionId);
+
+        verify(disruptionRepository).delete(disruption);
+        verify(auditService).record(eq(operatorUserId), eq("DISRUPTION_DELETED"),
+                eq("SERVICE_DISRUPTION"), eq(disruptionId), any(Map.class), eq(null));
+
+        assertThatThrownBy(() -> disruptionService.delete(operatorUserId, missingId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.NOT_FOUND));
     }
 }

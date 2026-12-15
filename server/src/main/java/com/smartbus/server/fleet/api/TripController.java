@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -63,6 +64,14 @@ public class TripController {
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID id) {
         return ApiResponse.ok(tripService.cancel(userId(principal), id), "Trip cancelled");
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID id) {
+        tripService.delete(userId(principal), id);
+        return ApiResponse.ok(null, "Trip deleted");
     }
 
     private UUID userId(UserDetails principal) {

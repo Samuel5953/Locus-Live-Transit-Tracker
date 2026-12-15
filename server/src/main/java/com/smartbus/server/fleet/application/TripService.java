@@ -36,6 +36,7 @@ public class TripService {
     private final DriverRepository driverRepository;
     private final SeatInventoryRepository seatInventoryRepository;
     private final OperatorContextService operatorContextService;
+    private final FleetCleanupHelper fleetCleanupHelper;
     private final AuditService auditService;
 
     public TripService(
@@ -45,6 +46,7 @@ public class TripService {
             DriverRepository driverRepository,
             SeatInventoryRepository seatInventoryRepository,
             OperatorContextService operatorContextService,
+            FleetCleanupHelper fleetCleanupHelper,
             AuditService auditService) {
         this.tripRepository = tripRepository;
         this.scheduleRepository = scheduleRepository;
@@ -52,6 +54,7 @@ public class TripService {
         this.driverRepository = driverRepository;
         this.seatInventoryRepository = seatInventoryRepository;
         this.operatorContextService = operatorContextService;
+        this.fleetCleanupHelper = fleetCleanupHelper;
         this.auditService = auditService;
     }
 
@@ -160,6 +163,20 @@ public class TripService {
         Trip saved = tripRepository.save(trip);
         auditService.record(userId, "TRIP_CANCELLED", "TRIP", tripId, Map.of(), null);
         return toResponse(saved);
+    }
+
+    @Transactional
+    public void delete(UUID userId, UUID tripId) {
+        BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
+        Trip trip = findTrip(operator.getId(), tripId);
+        fleetCleanupHelper.deleteTrip(trip.getId());
+        auditService.record(
+                userId,
+                "TRIP_DELETED",
+                "TRIP",
+                trip.getId(),
+                Map.of("serviceDate", trip.getServiceDate().toString()),
+                null);
     }
 
     private Trip findTrip(UUID operatorId, UUID tripId) {
