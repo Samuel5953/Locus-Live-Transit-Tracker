@@ -6,10 +6,12 @@ import com.smartbus.server.fleet.api.dto.BusRequest;
 import com.smartbus.server.fleet.api.dto.BusResponse;
 import com.smartbus.server.fleet.domain.Bus;
 import com.smartbus.server.fleet.infrastructure.BusRepository;
+import com.smartbus.server.identity.application.AuditService;
 import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,10 +21,18 @@ public class BusService {
 
     private final BusRepository busRepository;
     private final OperatorContextService operatorContextService;
+    private final FleetCleanupHelper fleetCleanupHelper;
+    private final AuditService auditService;
 
-    public BusService(BusRepository busRepository, OperatorContextService operatorContextService) {
+    public BusService(
+            BusRepository busRepository,
+            OperatorContextService operatorContextService,
+            FleetCleanupHelper fleetCleanupHelper,
+            AuditService auditService) {
         this.busRepository = busRepository;
         this.operatorContextService = operatorContextService;
+        this.fleetCleanupHelper = fleetCleanupHelper;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -59,12 +69,17 @@ public class BusService {
     }
 
     @Transactional
-    public void deactivate(UUID userId, UUID busId) {
+    public void delete(UUID userId, UUID busId) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         Bus bus = findBus(operator.getId(), busId);
-        bus.setActive(false);
-        bus.setUpdatedAt(Instant.now());
-        busRepository.save(bus);
+        fleetCleanupHelper.deleteBus(bus.getId());
+        auditService.record(
+                userId,
+                "BUS_DELETED",
+                "BUS",
+                bus.getId(),
+                Map.of("registrationNumber", bus.getRegistrationNumber()),
+                null);
     }
 
     private void apply(Bus bus, BusRequest request) {

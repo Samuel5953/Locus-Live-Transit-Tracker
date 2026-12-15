@@ -1,5 +1,7 @@
 package com.smartbus.server.trips.application;
 
+import com.smartbus.common.error.BusinessException;
+import com.smartbus.common.error.ErrorCode;
 import com.smartbus.server.booking.domain.Booking;
 import com.smartbus.server.booking.infrastructure.BookingRepository;
 import com.smartbus.server.fleet.infrastructure.RouteRepository;
@@ -26,6 +28,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -92,6 +95,69 @@ class DisruptionServiceTest {
         verify(notificationService).create(
                 eq(driverUserId), eq(tripId), eq("SERVICE_DISRUPTION"), any(), any(), any(Map.class));
         verify(auditService).record(eq(operatorUserId), eq("DISRUPTION_CREATED"),
+                eq("SERVICE_DISRUPTION"), eq(disruptionId), any(Map.class), eq(null));
+    }
+
+    @Test
+    void deletesOwnedDisruptionAndRejectsForeignDisruption() {
+        UUID operatorUserId = UUID.randomUUID();
+        UUID operatorId = UUID.randomUUID();
+        UUID disruptionId = UUID.randomUUID();
+        UUID missingId = UUID.randomUUID();
+
+        BusOperator operator = new BusOperator();
+        operator.setId(operatorId);
+        ServiceDisruption disruption = new ServiceDisruption();
+        disruption.setId(disruptionId);
+        disruption.setType("DELAY");
+
+        when(operatorContextService.requireVerifiedOperator(operatorUserId)).thenReturn(operator);
+        when(disruptionRepository.findByIdAndOperatorId(disruptionId, operatorId)).thenReturn(Optional.of(disruption));
+        when(disruptionRepository.findByIdAndOperatorId(missingId, operatorId)).thenReturn(Optional.empty());
+
+        disruptionService.delete(operatorUserId, disruptionId);
+
+        verify(disruptionRepository).delete(disruption);
+        verify(auditService).record(eq(operatorUserId), eq("DISRUPTION_DELETED"),
+                eq("SERVICE_DISRUPTION"), eq(disruptionId), any(Map.class), eq(null));
+
+        assertThatThrownBy(() -> disruptionService.delete(operatorUserId, missingId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).code()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    void updatesOwnedDisruption() {
+        UUID operatorUserId = UUID.randomUUID();
+        UUID operatorId = UUID.randomUUID();
+        UUID disruptionId = UUID.randomUUID();
+        UUID routeId = UUID.randomUUID();
+
+        BusOperator operator = new BusOperator();
+        operator.setId(operatorId);
+        ServiceDisruption disruption = new ServiceDisruption();
+        disruption.setId(disruptionId);
+        disruption.setOperatorId(operatorId);
+        disruption.setType("DELAY");
+        disruption.setSeverity("LOW");
+        disruption.setActive(true);
+
+        when(operatorContextService.requireVerifiedOperator(operatorUserId)).thenReturn(operator);
+        when(disruptionRepository.findByIdAndOperatorId(disruptionId, operatorId)).thenReturn(Optional.of(disruption));
+        when(routeRepository.findByIdAndOperatorId(routeId, operatorId)).thenReturn(Optional.of(new com.smartbus.server.fleet.domain.Route()));
+        when(disruptionRepository.saveAndFlush(any(ServiceDisruption.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DisruptionResponse updated = disruptionService.update(
+                operatorUserId,
+                disruptionId,
+                new DisruptionRequest(null, routeId, "ROUTE_CHANGE", "HIGH", "Diverted via highway", null, null));
+
+        assertThat(updated.routeId()).isEqualTo(routeId);
+        assertThat(updated.tripId()).isNull();
+        assertThat(updated.type()).isEqualTo("ROUTE_CHANGE");
+        assertThat(updated.severity()).isEqualTo("HIGH");
+        assertThat(updated.description()).isEqualTo("Diverted via highway");
+        verify(auditService).record(eq(operatorUserId), eq("DISRUPTION_UPDATED"),
                 eq("SERVICE_DISRUPTION"), eq(disruptionId), any(Map.class), eq(null));
     }
 }

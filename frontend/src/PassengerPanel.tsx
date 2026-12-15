@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import BusSeatMap from './BusSeatMap';
 import RouteMap, { type MapStop, type MapVehicle } from './RouteMap';
 import TicketQr from './TicketQr';
 import {
@@ -26,33 +27,15 @@ import {
   type TripEta,
   type TripSearchResult,
 } from './api';
+import {
+  formatDateTime,
+  formatTime,
+  isIsoDateInBounds,
+  localDateInput,
+  searchDateBounds,
+} from './dates';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-function localDateInput(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-}
 
 function formatDelay(seconds: number | null): string {
   if (seconds === null) {
@@ -147,6 +130,8 @@ export default function PassengerPanel({
     }
   }, [loadExtras, signedIn]);
 
+  const dateBounds = searchDateBounds();
+
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!originId || !destinationId) {
@@ -155,6 +140,10 @@ export default function PassengerPanel({
     }
     if (originId === destinationId) {
       setError('Origin and destination must differ');
+      return;
+    }
+    if (!isIsoDateInBounds(date, dateBounds.min, dateBounds.max)) {
+      setError('Travel date cannot be in the past (must be between today and 2 years ahead)');
       return;
     }
 
@@ -231,7 +220,7 @@ export default function PassengerPanel({
         return current.filter((seat) => seat !== seatNumber);
       }
       if (current.length >= passengerCount) {
-        return current;
+        return [...current.slice(1), seatNumber];
       }
       return [...current, seatNumber];
     });
@@ -239,6 +228,10 @@ export default function PassengerPanel({
 
   async function handleBook() {
     if (!activeResult) {
+      return;
+    }
+    if (activeResult.serviceDate < localDateInput()) {
+      setError('Trips on past dates cannot be booked');
       return;
     }
     if (activeResult.hasReservedSeats && selectedSeats.length !== passengerCount) {
@@ -284,7 +277,7 @@ export default function PassengerPanel({
       await sandboxConfirm(checkout.paymentId, 'SUCCEEDED');
       const confirmed = await fetchBooking(booking.bookingId);
       setBooking(confirmed);
-      setNotice(`Payment received. Booking ${confirmed.reference} confirmed with QR tickets.`);
+      setNotice(`Payment received. Booking ${confirmed.reference} confirmed with your QR ticket.`);
       if (activeResult.hasReservedSeats) {
         await refreshSeats(activeResult.tripId);
       }
@@ -382,6 +375,7 @@ export default function PassengerPanel({
   const totalFare = activeResult && activeResult.fareAmount !== null
     ? activeResult.fareAmount * passengerCount
     : null;
+  const isPastTrip = Boolean(activeResult && activeResult.serviceDate < localDateInput());
   const bookingOpen = !booking
     || booking.status === 'CANCELLED'
     || booking.status === 'EXPIRED';
@@ -439,7 +433,14 @@ export default function PassengerPanel({
         </label>
         <label>
           Travel date
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+          <input
+            type="date"
+            min={dateBounds.min}
+            max={dateBounds.max}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            required
+          />
         </label>
         <button type="submit" className="primary-button" disabled={searching || loading}>
           {searching ? 'Searching' : 'Search trips'}
@@ -607,12 +608,15 @@ export default function PassengerPanel({
                     <button
                       type="button"
                       className="primary-button"
-                      disabled={bookingBusy}
+                      disabled={bookingBusy || isPastTrip}
                       onClick={() => void handleBook()}
                     >
-                      {bookingBusy ? 'Booking' : 'Create booking'}
+                      {bookingBusy ? 'Booking' : isPastTrip ? 'Past date' : 'Create booking'}
                     </button>
                   </div>
+                  {isPastTrip && (
+                    <p className="form-hint">Trips on past dates cannot be booked.</p>
+                  )}
 
                   {activeResult.hasReservedSeats && (
                     <div className="seat-picker">
@@ -628,23 +632,12 @@ export default function PassengerPanel({
                         </span>
                       </div>
                       {seatsLoading && <span className="empty-state">Loading seats…</span>}
-                      <div className="seat-grid">
-                        {seats.map((seat) => {
-                          const unavailable = seat.status !== 'AVAILABLE';
-                          const selected = selectedSeats.includes(seat.seatNumber);
-                          return (
-                            <button
-                              key={seat.seatNumber}
-                              type="button"
-                              className={`seat ${selected ? 'selected' : ''} ${unavailable ? 'unavailable' : ''}`}
-                              disabled={unavailable}
-                              onClick={() => toggleSeat(seat.seatNumber)}
-                            >
-                              {seat.seatNumber}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <BusSeatMap
+                        seats={seats}
+                        mode="select"
+                        selectedSeats={selectedSeats}
+                        onToggleSeat={toggleSeat}
+                      />
                     </div>
                   )}
                 </>
@@ -676,22 +669,30 @@ export default function PassengerPanel({
                     )}
                   </div>
 
-                  {booking.status === 'CONFIRMED' && booking.tickets.length > 0 && (
-                    <div className="ticket-list">
-                      {booking.tickets.map((ticket) => (
-                        <div className="ticket-card" key={ticket.ticketId}>
-                          {ticket.qrCode
-                            ? <TicketQr value={ticket.qrCode} />
+                  {booking.status === 'CONFIRMED' && booking.tickets.length > 0 && (() => {
+                    const primaryTicket = booking.tickets[0];
+                    const seatLabel = booking.tickets.length > 1
+                      ? booking.tickets.map((ticket) => ticket.seatNumber).filter(Boolean).join(', ')
+                      : primaryTicket.seatNumber ?? booking.seats.map((seat) => seat.seatNumber).join(', ');
+                    return (
+                      <div className="ticket-list">
+                        <div className="ticket-card" key={primaryTicket.ticketId}>
+                          {primaryTicket.qrCode
+                            ? <TicketQr value={primaryTicket.qrCode} />
                             : <span className="qr-fallback">QR unavailable</span>}
                           <div className="ticket-meta">
-                            <strong>{ticket.passengerName}</strong>
-                            <span>{ticket.seatNumber ? `Seat ${ticket.seatNumber}` : 'General seating'}</span>
-                            <span>{ticket.status} · expires {formatDateTime(ticket.expiresAt)}</span>
+                            <strong>{primaryTicket.passengerName}</strong>
+                            <span>
+                              {seatLabel
+                                ? `Seat${seatLabel.includes(',') ? 's' : ''} ${seatLabel}`
+                                : `General seating · ${booking.passengerCount} passenger${booking.passengerCount === 1 ? '' : 's'}`}
+                            </span>
+                            <span>{primaryTicket.status} · expires {formatDateTime(primaryTicket.expiresAt)}</span>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="booking-actions">
                     {booking.status === 'PENDING_PAYMENT' && (

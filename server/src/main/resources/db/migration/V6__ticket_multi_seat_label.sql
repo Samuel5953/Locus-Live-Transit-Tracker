@@ -1,0 +1,1 @@
+ALTER TABLE ticket ALTER COLUMN seat_number TYPE VARCHAR(120);

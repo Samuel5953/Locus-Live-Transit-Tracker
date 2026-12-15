@@ -34,13 +34,17 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -111,6 +115,9 @@ public class BookingService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Trip not found"));
         if (!BOOKABLE_STATUSES.contains(trip.getStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "Trip is not bookable");
+        }
+        if (trip.getServiceDate() != null && trip.getServiceDate().isBefore(LocalDate.now(ZoneOffset.UTC))) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Cannot book a trip on a past date");
         }
         Route route = routeRepository.findById(trip.getRouteId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Route not found"));
@@ -222,7 +229,7 @@ public class BookingService {
         AppUser user = requireUser(booking.getUserId());
         issueTickets(saved, user, trip, seats, now);
         auditService.record(userId, "BOOKING_CONFIRMED", "BOOKING", bookingId,
-                Map.of("tickets", seats.isEmpty() ? booking.getPassengerCount() : seats.size()), null);
+                Map.of("tickets", 1, "passengers", booking.getPassengerCount()), null);
         return toResponse(saved);
     }
 
@@ -312,17 +319,18 @@ public class BookingService {
     }
 
     private void issueTickets(Booking booking, AppUser user, Trip trip, List<BookingSeat> seats, Instant now) {
-        if (ticketRepository.findAllByBookingId(booking.getId()).isEmpty()) {
-            if (seats.isEmpty()) {
-                for (int index = 0; index < booking.getPassengerCount(); index++) {
-                    createTicket(booking, user, trip, null, now);
-                }
-            } else {
-                for (BookingSeat seat : seats) {
-                    createTicket(booking, user, trip, seat.getSeatNumber(), now);
-                }
-            }
+        if (!ticketRepository.findAllByBookingId(booking.getId()).isEmpty()) {
+            return;
         }
+        String seatSummary = seats.isEmpty()
+                ? null
+                : seats.stream()
+                        .map(BookingSeat::getSeatNumber)
+                        .sorted(Comparator
+                                .comparingInt(String::length)
+                                .thenComparing(Comparator.naturalOrder()))
+                        .collect(Collectors.joining(", "));
+        createTicket(booking, user, trip, seatSummary, now);
     }
 
     private Ticket createTicket(Booking booking, AppUser user, Trip trip, String seatNumber, Instant now) {

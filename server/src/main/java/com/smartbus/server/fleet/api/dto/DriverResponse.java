@@ -8,7 +8,9 @@ public record DriverResponse(
         UUID userId,
         String email,
         String fullName,
+        String phone,
         String licenseNumber,
+        LocalDate dateOfBirth,
         LocalDate joiningDate,
         String status) {
 }

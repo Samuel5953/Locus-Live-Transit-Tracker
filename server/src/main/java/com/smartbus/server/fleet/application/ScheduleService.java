@@ -10,6 +10,7 @@ import com.smartbus.server.fleet.domain.Schedule;
 import com.smartbus.server.fleet.infrastructure.BusRepository;
 import com.smartbus.server.fleet.infrastructure.RouteRepository;
 import com.smartbus.server.fleet.infrastructure.ScheduleRepository;
+import com.smartbus.server.identity.application.AuditService;
 import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
 import java.time.Instant;
@@ -17,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -29,16 +31,22 @@ public class ScheduleService {
     private final RouteRepository routeRepository;
     private final BusRepository busRepository;
     private final OperatorContextService operatorContextService;
+    private final FleetCleanupHelper fleetCleanupHelper;
+    private final AuditService auditService;
 
     public ScheduleService(
             ScheduleRepository scheduleRepository,
             RouteRepository routeRepository,
             BusRepository busRepository,
-            OperatorContextService operatorContextService) {
+            OperatorContextService operatorContextService,
+            FleetCleanupHelper fleetCleanupHelper,
+            AuditService auditService) {
         this.scheduleRepository = scheduleRepository;
         this.routeRepository = routeRepository;
         this.busRepository = busRepository;
         this.operatorContextService = operatorContextService;
+        this.fleetCleanupHelper = fleetCleanupHelper;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -99,12 +107,17 @@ public class ScheduleService {
     }
 
     @Transactional
-    public void deactivate(UUID userId, UUID scheduleId) {
+    public void delete(UUID userId, UUID scheduleId) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         Schedule schedule = findSchedule(operator.getId(), scheduleId);
-        schedule.setActive(false);
-        schedule.setUpdatedAt(Instant.now());
-        scheduleRepository.save(schedule);
+        fleetCleanupHelper.deleteSchedule(schedule.getId());
+        auditService.record(
+                userId,
+                "SCHEDULE_DELETED",
+                "SCHEDULE",
+                schedule.getId(),
+                Map.of("routeId", schedule.getRouteId().toString()),
+                null);
     }
 
     private Route requireRoute(UUID operatorId, UUID routeId) {

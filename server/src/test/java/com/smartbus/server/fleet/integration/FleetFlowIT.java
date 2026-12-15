@@ -37,6 +37,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -169,6 +170,86 @@ class FleetFlowIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(alphaBus));
+
+        mockMvc.perform(delete("/api/v1/operator/buses/{id}", alphaBus)
+                        .header("Authorization", "Bearer " + betaToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void operatorDeletesDisruptionTripScheduleDriverRouteStopAndBus() throws Exception {
+        OperatorFixture operator = createOperator("delete-flow");
+        String token = token(operator);
+
+        String busId = createBus(token, "DEL-" + shortId(), 4);
+        String stopA = createStop(token, "DEL-A-" + shortId(), "Origin", "28.6139", "77.2090");
+        String stopB = createStop(token, "DEL-B-" + shortId(), "Dest", "28.5562", "77.1000");
+        String routeId = createRoute(token, stopA, stopB);
+        String driverId = createDriver(token, "del-driver-" + UUID.randomUUID());
+        String scheduleId = createSchedule(token, routeId, busId);
+
+        JsonNode trip = data(mockMvc.perform(post("/api/v1/operator/trips")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new TripRequest(UUID.fromString(scheduleId), LocalDate.now().plusDays(2), UUID.fromString(driverId)))))
+                .andExpect(status().isCreated()));
+        String tripId = trip.get("id").asText();
+
+        JsonNode disruption = data(mockMvc.perform(post("/api/v1/operator/disruptions")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "tripId", tripId,
+                                "type", "DELAY",
+                                "severity", "MEDIUM",
+                                "description", "Traffic delay"))))
+                .andExpect(status().isCreated()));
+        String disruptionId = disruption.get("id").asText();
+
+        mockMvc.perform(delete("/api/v1/operator/disruptions/{id}", disruptionId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/operator/trips/{id}", tripId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/operator/schedules/{id}", scheduleId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/operator/drivers/{id}", driverId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/operator/routes/{id}", routeId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/operator/stops/{id}", stopA)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/operator/buses/{id}", busId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/operator/disruptions").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(get("/api/v1/operator/trips").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(get("/api/v1/operator/schedules").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(get("/api/v1/operator/drivers").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(get("/api/v1/operator/routes").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(get("/api/v1/operator/stops").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+        mockMvc.perform(get("/api/v1/operator/buses").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
     }
 
     private OperatorFixture createOperator(String prefix) {
@@ -255,6 +336,7 @@ class FleetFlowIT {
                                 "Test Driver",
                                 "+15550000001",
                                 "LIC-" + UUID.randomUUID(),
+                                LocalDate.now().minusYears(25),
                                 LocalDate.now()))))
                 .andExpect(status().isCreated()));
         return driver.get("id").asText();

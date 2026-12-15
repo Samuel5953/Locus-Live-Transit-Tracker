@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import {
@@ -173,5 +173,37 @@ describe('App customer homepage ordering', () => {
     expect(await screen.findByRole('button', { name: 'Fleet' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Insights' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Live map' })).toBeInTheDocument();
+  });
+
+  it('scrolls to top whenever a signed-in user changes navbar tabs', async () => {
+    const passenger = {
+      id: 'u1',
+      email: 'maya@example.com',
+      fullName: 'Maya Patel',
+      phone: null,
+      role: 'PASSENGER' as const,
+      status: 'ACTIVE',
+      emailVerified: true,
+    };
+
+    vi.mocked(hasTokens).mockReturnValue(true);
+    vi.mocked(fetchMe).mockResolvedValue(passenger);
+    vi.mocked(fetchPassengerProfile).mockResolvedValue(passenger);
+
+    render(<App />);
+
+    const plannerButton = (await screen.findAllByRole('button', { name: 'Journey planner' }))[0];
+    vi.mocked(window.scrollTo).mockClear();
+
+    fireEvent.click(plannerButton);
+
+    await waitFor(() => {
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+    });
+
+    vi.mocked(window.scrollTo).mockClear();
+    fireEvent.click(plannerButton);
+
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
   });
 });

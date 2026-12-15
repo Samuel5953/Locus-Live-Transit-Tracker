@@ -5,6 +5,7 @@ import com.smartbus.common.error.ErrorCode;
 import com.smartbus.server.fleet.api.dto.SeatResponse;
 import com.smartbus.server.fleet.api.dto.TripRequest;
 import com.smartbus.server.fleet.api.dto.TripResponse;
+import com.smartbus.server.fleet.api.dto.TripUpdateRequest;
 import com.smartbus.server.fleet.domain.Bus;
 import com.smartbus.server.fleet.domain.Schedule;
 import com.smartbus.server.fleet.infrastructure.BusRepository;
@@ -14,6 +15,7 @@ import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
 import com.smartbus.server.identity.domain.Driver;
 import com.smartbus.server.identity.infrastructure.DriverRepository;
+import com.smartbus.server.shared.validation.DateValidation;
 import com.smartbus.server.trips.domain.SeatInventory;
 import com.smartbus.server.trips.domain.Trip;
 import com.smartbus.server.trips.infrastructure.SeatInventoryRepository;
@@ -36,6 +38,7 @@ public class TripService {
     private final DriverRepository driverRepository;
     private final SeatInventoryRepository seatInventoryRepository;
     private final OperatorContextService operatorContextService;
+    private final FleetCleanupHelper fleetCleanupHelper;
     private final AuditService auditService;
 
     public TripService(
@@ -45,6 +48,7 @@ public class TripService {
             DriverRepository driverRepository,
             SeatInventoryRepository seatInventoryRepository,
             OperatorContextService operatorContextService,
+            FleetCleanupHelper fleetCleanupHelper,
             AuditService auditService) {
         this.tripRepository = tripRepository;
         this.scheduleRepository = scheduleRepository;
@@ -52,12 +56,14 @@ public class TripService {
         this.driverRepository = driverRepository;
         this.seatInventoryRepository = seatInventoryRepository;
         this.operatorContextService = operatorContextService;
+        this.fleetCleanupHelper = fleetCleanupHelper;
         this.auditService = auditService;
     }
 
     @Transactional
     public TripResponse create(UUID userId, TripRequest request) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
+        DateValidation.validateTripServiceDate(request.serviceDate());
         Schedule schedule = scheduleRepository.findByIdAndOperatorId(request.scheduleId(), operator.getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Schedule not found"));
         if (!schedule.isActive()) {
@@ -128,6 +134,70 @@ public class TripService {
         return toResponse(saved, seats.size());
     }
 
+    @Transactional
+    public TripResponse update(UUID userId, UUID tripId, TripUpdateRequest request) {
+        BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
+        Trip trip = findTrip(operator.getId(), tripId);
+        if (trip.getServiceDate() == null || !request.serviceDate().equals(trip.getServiceDate())) {
+            DateValidation.validateTripServiceDate(request.serviceDate());
+        }
+
+        Schedule schedule = scheduleRepository.findByIdAndOperatorId(request.scheduleId(), operator.getId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Schedule not found"));
+        boolean scheduleChanged = !schedule.getId().equals(trip.getScheduleId());
+        if (scheduleChanged && !schedule.isActive()) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Schedule is inactive");
+        }
+
+        Bus bus = busRepository.findByIdAndOperatorId(schedule.getBusId(), operator.getId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Bus not found"));
+        if (scheduleChanged && !bus.isActive()) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Bus is inactive");
+        }
+
+        Driver driver = null;
+        if (request.driverId() != null) {
+            driver = driverRepository.findByIdAndOperatorId(request.driverId(), operator.getId())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver not found"));
+            if (!"ACTIVE".equals(driver.getStatus())) {
+                throw new BusinessException(ErrorCode.CONFLICT, "Driver is not active");
+            }
+        }
+
+        tripRepository.findByScheduleIdAndServiceDate(schedule.getId(), request.serviceDate())
+                .filter(existing -> !existing.getId().equals(tripId))
+                .ifPresent(existing -> {
+                    throw new BusinessException(ErrorCode.CONFLICT, "Trip already exists for this schedule and date");
+                });
+
+        Instant departure = request.serviceDate()
+                .atTime(schedule.getDepartureTime())
+                .toInstant(ZoneOffset.UTC);
+        Instant arrival = departure.plusSeconds(schedule.getDurationMinutes() * 60L);
+
+        trip.setScheduleId(schedule.getId());
+        trip.setRouteId(schedule.getRouteId());
+        trip.setBusId(bus.getId());
+        trip.setDriverId(driver == null ? null : driver.getId());
+        trip.setServiceDate(request.serviceDate());
+        trip.setPlannedDeparture(departure);
+        trip.setPlannedArrival(arrival);
+        if (request.status() != null && !request.status().isBlank()) {
+            trip.setStatus(request.status());
+        }
+        trip.setUpdatedAt(Instant.now());
+
+        Trip saved = tripRepository.saveAndFlush(trip);
+        auditService.record(
+                userId,
+                "TRIP_UPDATED",
+                "TRIP",
+                saved.getId(),
+                Map.of("serviceDate", saved.getServiceDate().toString(), "status", saved.getStatus()),
+                null);
+        return toResponse(saved);
+    }
+
     public List<TripResponse> list(UUID userId) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         return tripRepository.findAllByOperatorIdOrderByPlannedDepartureDesc(operator.getId()).stream()
@@ -160,6 +230,20 @@ public class TripService {
         Trip saved = tripRepository.save(trip);
         auditService.record(userId, "TRIP_CANCELLED", "TRIP", tripId, Map.of(), null);
         return toResponse(saved);
+    }
+
+    @Transactional
+    public void delete(UUID userId, UUID tripId) {
+        BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
+        Trip trip = findTrip(operator.getId(), tripId);
+        fleetCleanupHelper.deleteTrip(trip.getId());
+        auditService.record(
+                userId,
+                "TRIP_DELETED",
+                "TRIP",
+                trip.getId(),
+                Map.of("serviceDate", trip.getServiceDate().toString()),
+                null);
     }
 
     private Trip findTrip(UUID operatorId, UUID tripId) {

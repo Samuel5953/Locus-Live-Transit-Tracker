@@ -12,6 +12,7 @@ import com.smartbus.server.fleet.domain.RouteStop;
 import com.smartbus.server.fleet.infrastructure.BusStopRepository;
 import com.smartbus.server.fleet.infrastructure.RouteRepository;
 import com.smartbus.server.fleet.infrastructure.RouteStopRepository;
+import com.smartbus.server.identity.application.AuditService;
 import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
 import java.math.BigDecimal;
@@ -33,16 +34,22 @@ public class RouteService {
     private final RouteStopRepository routeStopRepository;
     private final BusStopRepository busStopRepository;
     private final OperatorContextService operatorContextService;
+    private final FleetCleanupHelper fleetCleanupHelper;
+    private final AuditService auditService;
 
     public RouteService(
             RouteRepository routeRepository,
             RouteStopRepository routeStopRepository,
             BusStopRepository busStopRepository,
-            OperatorContextService operatorContextService) {
+            OperatorContextService operatorContextService,
+            FleetCleanupHelper fleetCleanupHelper,
+            AuditService auditService) {
         this.routeRepository = routeRepository;
         this.routeStopRepository = routeStopRepository;
         this.busStopRepository = busStopRepository;
         this.operatorContextService = operatorContextService;
+        this.fleetCleanupHelper = fleetCleanupHelper;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -103,12 +110,17 @@ public class RouteService {
     }
 
     @Transactional
-    public void deactivate(UUID userId, UUID routeId) {
+    public void delete(UUID userId, UUID routeId) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         Route route = findRoute(operator.getId(), routeId);
-        route.setActive(false);
-        route.setUpdatedAt(Instant.now());
-        routeRepository.save(route);
+        fleetCleanupHelper.deleteRoute(route.getId());
+        auditService.record(
+                userId,
+                "ROUTE_DELETED",
+                "ROUTE",
+                route.getId(),
+                Map.of("code", route.getCode()),
+                null);
     }
 
     private ValidatedRoute validate(RouteRequest request, Map<UUID, BusStop> stops) {

@@ -6,15 +6,7 @@ import {
   markNotificationRead,
   type AppNotification,
 } from './api';
-
-function formatWhen(value: string): string {
-  return new Date(value).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+import { formatDateTime } from './dates';
 
 interface NotificationPanelProps {
   onUnreadChange?: (count: number) => void;
@@ -125,7 +117,7 @@ export default function NotificationPanel({ onUnreadChange }: NotificationPanelP
             </div>
             <div className="fleet-meta">
               <span className="chip">{notification.type.replaceAll('_', ' ')}</span>
-              <span>{formatWhen(notification.createdAt)}</span>
+              <span>{formatDateTime(notification.createdAt)}</span>
             </div>
           </button>
         ))}

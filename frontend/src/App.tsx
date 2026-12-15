@@ -92,6 +92,10 @@ function defaultTabForRole(): string {
   return 'home';
 }
 
+function scrollToTopInstant() {
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+}
+
 export default function App() {
   const [platform, setPlatform] = useState<PlatformInfo | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -232,11 +236,9 @@ export default function App() {
   }, [authModalOpen]);
 
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    });
+    const frame = window.requestAnimationFrame(scrollToTopInstant);
     return () => window.cancelAnimationFrame(frame);
-  }, [user?.id]);
+  }, [user?.id, activeTab]);
 
   function handleAuthenticated(auth: AuthResponse) {
     const resumeBooking = Boolean(authPromptNote) && auth.role === 'PASSENGER';
@@ -342,6 +344,10 @@ export default function App() {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
+    if (id === activeTab) {
+      scrollToTopInstant();
+      return;
+    }
     setActiveTab(id);
   }
 
@@ -371,11 +377,11 @@ export default function App() {
         roleLabel={user ? roleLabels[user.role] : undefined}
         canOpenAccount={canOpenAccount}
         accountActive={activeTab === 'account'}
-        onOpenAccount={canOpenAccount ? () => setActiveTab('account') : undefined}
+        onOpenAccount={canOpenAccount ? () => handleNavSelect('account') : undefined}
         onOpenAuth={!user ? () => openAuthPrompt() : undefined}
         unreadCount={unreadCount}
         notificationsActive={activeTab === 'notifications'}
-        onOpenNotifications={user ? () => setActiveTab('notifications') : undefined}
+        onOpenNotifications={user ? () => handleNavSelect('notifications') : undefined}
         checkingSession={checkingSession}
         onLogout={() => void handleLogout()}
       />
@@ -432,7 +438,7 @@ export default function App() {
                   role="tab"
                   aria-selected={isActive}
                   className={`workspace-tab ${isActive ? 'active' : ''}`}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => handleNavSelect(item.id)}
                 >
                   {item.label}
                 </button>

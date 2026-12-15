@@ -12,9 +12,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,11 +45,29 @@ public class OperatorDisruptionController {
         return ApiResponse.ok(disruptionService.listForOperator(userId(principal)));
     }
 
+    @PutMapping("/{disruptionId}")
+    public ApiResponse<DisruptionResponse> update(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID disruptionId,
+            @Valid @RequestBody DisruptionRequest request) {
+        return ApiResponse.ok(
+                disruptionService.update(userId(principal), disruptionId, request),
+                "Disruption updated");
+    }
+
     @PostMapping("/{disruptionId}/resolve")
     public ApiResponse<DisruptionResponse> resolve(
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID disruptionId) {
         return ApiResponse.ok(disruptionService.resolve(userId(principal), disruptionId), "Disruption resolved");
+    }
+
+    @DeleteMapping("/{disruptionId}")
+    public ApiResponse<Void> delete(
+            @AuthenticationPrincipal UserDetails principal,
+            @PathVariable UUID disruptionId) {
+        disruptionService.delete(userId(principal), disruptionId);
+        return ApiResponse.ok(null, "Disruption deleted");
     }
 
     private UUID userId(UserDetails principal) {

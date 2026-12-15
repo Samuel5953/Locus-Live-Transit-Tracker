@@ -16,6 +16,7 @@ import com.smartbus.server.fleet.domain.Route;
 import com.smartbus.server.fleet.infrastructure.RouteRepository;
 import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
+import com.smartbus.server.shared.validation.DateValidation;
 import com.smartbus.server.trips.domain.OccupancyRecord;
 import com.smartbus.server.trips.domain.Trip;
 import com.smartbus.server.trips.infrastructure.OccupancyRecordRepository;
@@ -73,9 +74,7 @@ public class AnalyticsService {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         LocalDate end = to == null ? LocalDate.now() : to;
         LocalDate start = from == null ? end.minusDays(29) : from;
-        if (start.isAfter(end)) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Start date must not be after end date");
-        }
+        DateValidation.validateAnalyticsRange(start, end);
         List<Trip> trips = trips(operator.getId(), start, end);
         Snapshot snapshot = snapshot(trips);
         return new AnalyticsSummaryResponse(
@@ -100,9 +99,7 @@ public class AnalyticsService {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         LocalDate end = to == null ? LocalDate.now() : to;
         LocalDate start = from == null ? end.minusDays(29) : from;
-        if (start.isAfter(end)) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Start date must not be after end date");
-        }
+        DateValidation.validateAnalyticsRange(start, end);
         List<Trip> trips = trips(operator.getId(), start, end);
         Map<UUID, List<Trip>> byRoute = trips.stream().collect(Collectors.groupingBy(Trip::getRouteId));
         Map<UUID, Route> routes = routeRepository.findAllById(byRoute.keySet()).stream()

@@ -61,11 +61,11 @@ public class ScheduleController {
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse<Void> deactivate(
+    public ApiResponse<Void> delete(
             @AuthenticationPrincipal UserDetails principal,
             @PathVariable UUID id) {
-        scheduleService.deactivate(userId(principal), id);
-        return ApiResponse.ok(null, "Schedule deactivated");
+        scheduleService.delete(userId(principal), id);
+        return ApiResponse.ok(null, "Schedule deleted");
     }
 
     private UUID userId(UserDetails principal) {

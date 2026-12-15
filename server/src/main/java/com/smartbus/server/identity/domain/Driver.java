@@ -27,6 +27,9 @@ public class Driver {
     @Column(name = "license_number", nullable = false, unique = true, length = 80)
     private String licenseNumber;
 
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
     @Column(name = "joining_date")
     private LocalDate joiningDate;
 
@@ -47,6 +50,8 @@ public class Driver {
     public void setOperatorId(UUID operatorId) { this.operatorId = operatorId; }
     public String getLicenseNumber() { return licenseNumber; }
     public void setLicenseNumber(String licenseNumber) { this.licenseNumber = licenseNumber; }
+    public LocalDate getDateOfBirth() { return dateOfBirth; }
+    public void setDateOfBirth(LocalDate dateOfBirth) { this.dateOfBirth = dateOfBirth; }
     public LocalDate getJoiningDate() { return joiningDate; }
     public void setJoiningDate(LocalDate joiningDate) { this.joiningDate = joiningDate; }
     public String getStatus() { return status; }

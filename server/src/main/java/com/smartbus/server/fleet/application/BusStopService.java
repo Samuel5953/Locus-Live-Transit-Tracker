@@ -6,10 +6,12 @@ import com.smartbus.server.fleet.api.dto.BusStopRequest;
 import com.smartbus.server.fleet.api.dto.BusStopResponse;
 import com.smartbus.server.fleet.domain.BusStop;
 import com.smartbus.server.fleet.infrastructure.BusStopRepository;
+import com.smartbus.server.identity.application.AuditService;
 import com.smartbus.server.identity.application.OperatorContextService;
 import com.smartbus.server.identity.domain.BusOperator;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,12 +21,18 @@ public class BusStopService {
 
     private final BusStopRepository busStopRepository;
     private final OperatorContextService operatorContextService;
+    private final FleetCleanupHelper fleetCleanupHelper;
+    private final AuditService auditService;
 
     public BusStopService(
             BusStopRepository busStopRepository,
-            OperatorContextService operatorContextService) {
+            OperatorContextService operatorContextService,
+            FleetCleanupHelper fleetCleanupHelper,
+            AuditService auditService) {
         this.busStopRepository = busStopRepository;
         this.operatorContextService = operatorContextService;
+        this.fleetCleanupHelper = fleetCleanupHelper;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -70,12 +78,17 @@ public class BusStopService {
     }
 
     @Transactional
-    public void deactivate(UUID userId, UUID stopId) {
+    public void delete(UUID userId, UUID stopId) {
         BusOperator operator = operatorContextService.requireVerifiedOperator(userId);
         BusStop stop = findStop(operator.getId(), stopId);
-        stop.setActive(false);
-        stop.setUpdatedAt(Instant.now());
-        busStopRepository.save(stop);
+        fleetCleanupHelper.deleteStop(operator.getId(), stop.getId());
+        auditService.record(
+                userId,
+                "STOP_DELETED",
+                "BUS_STOP",
+                stop.getId(),
+                Map.of("code", stop.getCode()),
+                null);
     }
 
     private void apply(BusStop stop, BusStopRequest request) {

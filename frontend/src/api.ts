@@ -434,7 +434,9 @@ export interface Driver {
   userId: string;
   email: string;
   fullName: string;
+  phone: string | null;
   licenseNumber: string;
+  dateOfBirth: string | null;
   joiningDate: string | null;
   status: string;
 }
@@ -445,7 +447,19 @@ export interface DriverInput {
   fullName: string;
   phone: string;
   licenseNumber: string;
+  dateOfBirth: string;
   joiningDate: string;
+}
+
+export interface DriverUpdateInput {
+  email: string;
+  password?: string;
+  fullName: string;
+  phone: string;
+  licenseNumber: string;
+  dateOfBirth: string;
+  joiningDate: string;
+  status: string;
 }
 
 export interface Schedule {
@@ -493,6 +507,10 @@ export interface TripInput {
   driverId: string | null;
 }
 
+export interface TripUpdateInput extends TripInput {
+  status: string;
+}
+
 export interface Seat {
   seatNumber: string;
   seatType: string;
@@ -517,6 +535,12 @@ function operatorPut<T>(path: string, payload: unknown): Promise<T> {
   }));
 }
 
+function operatorDelete(path: string): Promise<void> {
+  return envelope(request<ApiEnvelope<void>>(path, {
+    method: 'DELETE',
+  }));
+}
+
 export function fetchBuses(): Promise<Bus[]> {
   return operatorGet<Bus[]>('/api/v1/operator/buses');
 }
@@ -529,12 +553,24 @@ export function updateBus(id: string, payload: BusInput): Promise<Bus> {
   return operatorPut<Bus>(`/api/v1/operator/buses/${id}`, payload);
 }
 
+export function deleteBus(id: string): Promise<void> {
+  return operatorDelete(`/api/v1/operator/buses/${id}`);
+}
+
 export function fetchStops(): Promise<BusStop[]> {
   return operatorGet<BusStop[]>('/api/v1/operator/stops');
 }
 
 export function createStop(payload: BusStopInput): Promise<BusStop> {
   return operatorPost<BusStop>('/api/v1/operator/stops', payload);
+}
+
+export function updateStop(id: string, payload: BusStopInput): Promise<BusStop> {
+  return operatorPut<BusStop>(`/api/v1/operator/stops/${id}`, payload);
+}
+
+export function deleteStop(id: string): Promise<void> {
+  return operatorDelete(`/api/v1/operator/stops/${id}`);
 }
 
 export function fetchRoutes(): Promise<Route[]> {
@@ -545,12 +581,28 @@ export function createRoute(payload: RouteInput): Promise<Route> {
   return operatorPost<Route>('/api/v1/operator/routes', payload);
 }
 
+export function updateRoute(id: string, payload: RouteInput): Promise<Route> {
+  return operatorPut<Route>(`/api/v1/operator/routes/${id}`, payload);
+}
+
+export function deleteRoute(id: string): Promise<void> {
+  return operatorDelete(`/api/v1/operator/routes/${id}`);
+}
+
 export function fetchDrivers(): Promise<Driver[]> {
   return operatorGet<Driver[]>('/api/v1/operator/drivers');
 }
 
 export function createDriver(payload: DriverInput): Promise<Driver> {
   return operatorPost<Driver>('/api/v1/operator/drivers', payload);
+}
+
+export function updateDriver(id: string, payload: DriverUpdateInput): Promise<Driver> {
+  return operatorPut<Driver>(`/api/v1/operator/drivers/${id}`, payload);
+}
+
+export function deleteDriver(id: string): Promise<void> {
+  return operatorDelete(`/api/v1/operator/drivers/${id}`);
 }
 
 export function fetchSchedules(): Promise<Schedule[]> {
@@ -561,12 +613,28 @@ export function createSchedule(payload: ScheduleInput): Promise<Schedule> {
   return operatorPost<Schedule>('/api/v1/operator/schedules', payload);
 }
 
+export function updateSchedule(id: string, payload: ScheduleInput): Promise<Schedule> {
+  return operatorPut<Schedule>(`/api/v1/operator/schedules/${id}`, payload);
+}
+
+export function deleteSchedule(id: string): Promise<void> {
+  return operatorDelete(`/api/v1/operator/schedules/${id}`);
+}
+
 export function fetchTrips(): Promise<Trip[]> {
   return operatorGet<Trip[]>('/api/v1/operator/trips');
 }
 
 export function createTrip(payload: TripInput): Promise<Trip> {
   return operatorPost<Trip>('/api/v1/operator/trips', payload);
+}
+
+export function updateTrip(id: string, payload: TripUpdateInput): Promise<Trip> {
+  return operatorPut<Trip>(`/api/v1/operator/trips/${id}`, payload);
+}
+
+export function deleteTrip(id: string): Promise<void> {
+  return operatorDelete(`/api/v1/operator/trips/${id}`);
 }
 
 export function fetchTripSeats(tripId: string): Promise<Seat[]> {
@@ -667,6 +735,101 @@ export function completeDriverTrip(tripId: string): Promise<DriverTrip> {
 
 export function sendDriverLocation(tripId: string, payload: LocationPayload): Promise<unknown> {
   return operatorPost<unknown>(`/api/v1/driver/trips/${tripId}/location`, payload);
+}
+
+export interface DriverLeave {
+  id: string;
+  driverId: string;
+  driverName: string | null;
+  driverEmail: string | null;
+  licenseNumber: string | null;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | string;
+  operatorNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface DriverLeavePayload {
+  startDate: string;
+  endDate: string;
+  reason: string;
+}
+
+export type GrievanceCategory =
+  | 'SCHEDULE_ISSUE'
+  | 'VEHICLE_CONDITION'
+  | 'ROUTE_HAZARD'
+  | 'PASSENGER_ISSUE'
+  | 'OTHER';
+
+export interface DriverGrievance {
+  id: string;
+  driverId: string;
+  driverName: string | null;
+  driverEmail: string | null;
+  tripId: string;
+  routeCode: string | null;
+  routeName: string | null;
+  serviceDate: string | null;
+  category: GrievanceCategory | string;
+  subject: string;
+  description: string;
+  status: 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | string;
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface DriverGrievancePayload {
+  tripId: string;
+  category: GrievanceCategory;
+  subject: string;
+  description: string;
+}
+
+export function fetchDriverLeaves(): Promise<DriverLeave[]> {
+  return operatorGet<DriverLeave[]>('/api/v1/driver/leaves');
+}
+
+export function requestDriverLeave(payload: DriverLeavePayload): Promise<DriverLeave> {
+  return operatorPost<DriverLeave>('/api/v1/driver/leaves', payload);
+}
+
+export function cancelDriverLeave(leaveId: string): Promise<DriverLeave> {
+  return operatorPost<DriverLeave>(`/api/v1/driver/leaves/${leaveId}/cancel`, {});
+}
+
+export function fetchDriverGrievances(): Promise<DriverGrievance[]> {
+  return operatorGet<DriverGrievance[]>('/api/v1/driver/grievances');
+}
+
+export function submitDriverGrievance(payload: DriverGrievancePayload): Promise<DriverGrievance> {
+  return operatorPost<DriverGrievance>('/api/v1/driver/grievances', payload);
+}
+
+export function fetchOperatorLeaves(): Promise<DriverLeave[]> {
+  return operatorGet<DriverLeave[]>('/api/v1/operator/leaves');
+}
+
+export function decideOperatorLeave(
+  leaveId: string,
+  payload: { status: 'APPROVED' | 'REJECTED'; note?: string },
+): Promise<DriverLeave> {
+  return operatorPost<DriverLeave>(`/api/v1/operator/leaves/${leaveId}/decision`, payload);
+}
+
+export function fetchOperatorGrievances(): Promise<DriverGrievance[]> {
+  return operatorGet<DriverGrievance[]>('/api/v1/operator/grievances');
+}
+
+export function updateOperatorGrievanceStatus(
+  grievanceId: string,
+  payload: { status: 'IN_REVIEW' | 'RESOLVED'; note?: string },
+): Promise<DriverGrievance> {
+  return operatorPost<DriverGrievance>(`/api/v1/operator/grievances/${grievanceId}/status`, payload);
 }
 
 export function fetchLiveTrips(): Promise<LiveTrip[]> {
@@ -1105,8 +1268,16 @@ export function createDisruption(payload: DisruptionPayload): Promise<Disruption
   return operatorPost<Disruption>('/api/v1/operator/disruptions', payload);
 }
 
+export function updateDisruption(disruptionId: string, payload: DisruptionPayload): Promise<Disruption> {
+  return operatorPut<Disruption>(`/api/v1/operator/disruptions/${disruptionId}`, payload);
+}
+
 export function resolveDisruption(disruptionId: string): Promise<Disruption> {
   return operatorPost<Disruption>(`/api/v1/operator/disruptions/${disruptionId}/resolve`, {});
+}
+
+export function deleteDisruption(disruptionId: string): Promise<void> {
+  return operatorDelete(`/api/v1/operator/disruptions/${disruptionId}`);
 }
 
 export interface JourneyLeg {
